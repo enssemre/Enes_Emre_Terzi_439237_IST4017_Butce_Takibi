@@ -98,14 +98,14 @@ export async function apiPatch<TIn, TOut>(
   return cevabiIsle<TOut>(response);
 }
 
-export async function apiDelete(
+export async function apiDelete<TOut = void>(
   yol: string,
   { signal, token }: IstekSecenekleri = {},
-): Promise<void> {
+): Promise<TOut> {
   const response = await fetch(`${TABAN_URL}${yol}`, {
     method: 'DELETE',
     signal,
     headers: yetkiBasligi(token),
   });
-  await cevabiIsle<void>(response);
+  return cevabiIsle<TOut>(response);
 }

@@ -2,7 +2,7 @@
 
 Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
 
-> **Mevcut Durum:** **Aşama 2 (Kimlik Doğrulama, Sayfa Yenilemede Oturum Korunması, Zorunlu İlk Hesap Kurulumu, Profil ve Yönetici Rolü)** tamamlanmıştır. Hesap, kategori, bütçe, işlem ve diğer modüller sıradaki aşamalarda eklenecektir.
+> **Mevcut Durum:** **Aşama 3 (Finans Hesapları CRUD, Sunucu Bakiye Hesabı, Eksi Bakiye Borcu ve 30 Günlük Arşiv/Geri Yükleme/Kalıcı Temizlik)** tamamlanmıştır. Kategori, bütçe, işlem ve diğer modüller sıradaki aşamalarda eklenecektir.
 
 ## Teknoloji Yığını
 
@@ -88,6 +88,7 @@ npm run dev
 - `GET /profil`, `PATCH /profil`, `PATCH /profil/sifre`, `POST /profil/ilk-hesap` — Oturum doğrulama (sayfa yenilemede korunur), profil güncelleme, şifre değiştirme ve zorunlu ilk hesap kurulumu
 - `DELETE /profil` — *(E1 uygulama yorumu)* PDF E1’deki “hesap silinince tüm verinin silinmesi” maddesinin kesin PDF gerekliliği değil, raporda açıklanacak **uygulama yorumu** olarak kullanıcı profilinin ve bağlı tüm verilerin anında kalıcı silinmesi (finans hesabı/kategori silmedeki 30 günlük arşiv politikasından ayrıdır)
 - `GET/POST/PUT/DELETE /yonetim/kategoriler`, `GET /yonetim/ozet` — Yalnız `yonetici` rolü; varsayılan kategoriler ve kişisel veri içermeyen anonim özetler
+- `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `POST /hesaplar/toplu-arsivle`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `POST /hesaplar/{hesap_id}/geri-yukle`, `GET /hesaplar/{hesap_id}/islemler` — Nakit/banka/kredi CRUD, sunucu bakiye ve eksi bakiye hesabı, tekli/toplu 30 gün arşivleme, geçmiş görüntüleme ve geri yükleme
 
 ## Test ve Doğrulama
 
@@ -101,7 +102,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler (Aşama 2 Sonrası)
+## Bilinen Eksikler (Aşama 3 Sonrası)
 
-- Finans hesapları CRUD + 30 gün arşiv, kategori/bütçe/işlem rotaları, kredi ekstresi/ödeme/faiz akışı, SQL aylık raporları, CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 3–9 arasında eklenecektir.
+- Kategori/bütçe/işlem rotaları, kredi ekstresi/ödeme/faiz akışı, SQL aylık raporları, CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 4–9 arasında eklenecektir.
 - Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.

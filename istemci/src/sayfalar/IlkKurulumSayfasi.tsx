@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { ApiHatasi } from '../api/istemci.ts';
 import { ilkHesapOlustur } from '../api/profil.ts';
 import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
@@ -131,6 +131,10 @@ export function IlkKurulumSayfasi() {
           {gonderiliyor ? 'Kaydediliyor…' : 'Hesabı Oluştur ve Devam Et'}
         </button>
       </form>
+      <p className="alt-not">
+        Arşivlenmiş bir hesabınız varsa{' '}
+        <Link to="/hesaplar">Hesaplar ekranından geri yükleyebilirsiniz</Link>.
+      </p>
     </section>
   );
 }

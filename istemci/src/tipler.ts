@@ -60,13 +60,63 @@ export interface MesajYaniti {
 
 export interface Hesap {
   readonly id: number;
-  readonly kullaniciId: number;
   ad: string;
   tur: HesapTuru;
   acilisKurus: number;
   guncelBakiyeKurus: number;
+  borcKurus: number;
+  eksiBakiyeMi: boolean;
   krediLimitiKurus: number | null;
+  krediKullanimYuzdesi: number | null;
   arsivlendiMi: boolean;
+  arsivlenmeZamani: string | null;
+  kaliciSilmeZamani: string | null;
+  olusturmaZamani: string;
+}
+
+export interface HesapOlusturGirdi {
+  ad: string;
+  tur: HesapTuru;
+  acilisKurus: number;
+  krediLimitiKurus: number | null;
+}
+
+export interface HesapGuncelleGirdi {
+  ad: string;
+  acilisKurus: number;
+  krediLimitiKurus: number | null;
+}
+
+export interface HesapOzeti {
+  nakitBankaToplamKurus: number;
+  eksiBakiyeBorcKurus: number;
+  krediBorcuKurus: number;
+  netBakiyeKurus: number;
+  aktifHesapSayisi: number;
+  arsivliHesapSayisi: number;
+}
+
+export interface TopluArsivleGirdi {
+  tur: HesapTuru | null;
+}
+
+export interface TopluArsivleYaniti {
+  arsivlenenAdet: number;
+  kaliciSilmeZamani: string | null;
+  mesaj: string;
+}
+
+export interface HesapIslemGecmisi {
+  readonly id: number;
+  readonly hesapId: number;
+  readonly karsiHesapId: number | null;
+  readonly kategoriId: number | null;
+  tur: IslemTuru;
+  kaynak: string;
+  tutarKurus: number;
+  tarih: string;
+  aciklama: string;
+  olusturmaZamani: string;
 }
 
 export type KategoriTuru = 'gelir' | 'gider';

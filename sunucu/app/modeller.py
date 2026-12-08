@@ -198,3 +198,94 @@ class YonetimOzetiCikti(KamelModel):
     varsayilan_kategori_sayisi: int
     toplam_hesap_sayisi: int
     toplam_islem_sayisi: int
+
+
+class HesapOlusturGirdi(KamelModel):
+    """Yeni finans hesabı oluşturma girdi şeması."""
+
+    ad: str = Field(min_length=1, max_length=100)
+    tur: HesapTuru
+    acilis_kurus: int = Field(default=0, ge=0)
+    kredi_limiti_kurus: int | None = Field(default=None, gt=0)
+
+    @field_validator("ad")
+    @classmethod
+    def ad_kontrol(cls, deger: str) -> str:
+        return _bosluk_temizle_ve_dogrula(deger, "Hesap adı")
+
+    @model_validator(mode="after")
+    def kredi_limiti_tutarliligi(self) -> "HesapOlusturGirdi":
+        if self.tur != "kredi":
+            self.kredi_limiti_kurus = None
+        return self
+
+
+class HesapGuncelleGirdi(KamelModel):
+    """Finans hesabı güncelleme girdi şeması."""
+
+    ad: str = Field(min_length=1, max_length=100)
+    acilis_kurus: int = Field(ge=0)
+    kredi_limiti_kurus: int | None = Field(default=None, gt=0)
+
+    @field_validator("ad")
+    @classmethod
+    def ad_kontrol(cls, deger: str) -> str:
+        return _bosluk_temizle_ve_dogrula(deger, "Hesap adı")
+
+
+class HesapCikti(KamelModel):
+    """Sunucuda güncel bakiyesi hesaplanmış finans hesabı yanıt şeması."""
+
+    id: int
+    ad: str
+    tur: HesapTuru
+    acilis_kurus: int
+    guncel_bakiye_kurus: int
+    borc_kurus: int
+    eksi_bakiye_mi: bool
+    kredi_limiti_kurus: int | None
+    kredi_kullanim_yuzdesi: int | None
+    arsivlendi_mi: bool
+    arsivlenme_zamani: str | None
+    kalici_silme_zamani: str | None
+    olusturma_zamani: str
+
+
+class HesapOzetiCikti(KamelModel):
+    """Nakit/banka varlıkları, eksi bakiye borcu, kredi borcu ve net bakiye özeti."""
+
+    nakit_banka_toplam_kurus: int
+    eksi_bakiye_borc_kurus: int
+    kredi_borcu_kurus: int
+    net_bakiye_kurus: int
+    aktif_hesap_sayisi: int
+    arsivli_hesap_sayisi: int
+
+
+class TopluArsivleGirdi(KamelModel):
+    """Tüm hesapları veya seçili hesap türünü topluca 30 gün arşivleme girdisi."""
+
+    tur: HesapTuru | None = None
+
+
+class TopluArsivleCikti(KamelModel):
+    """Toplu arşivleme işlem özeti."""
+
+    arsivlenen_adet: int
+    kalici_silme_zamani: str | None
+    mesaj: str
+
+
+class HesapIslemGecmisiCikti(KamelModel):
+    """Bir hesabın geçmiş işlem hareketi (arşivdeki hesaplar için salt-okunur görünüm)."""
+
+    id: int
+    hesap_id: int
+    karsi_hesap_id: int | None
+    kategori_id: int | None
+    tur: IslemTuru
+    kaynak: IslemKaynagi
+    tutar_kurus: int
+    tarih: str
+    aciklama: str
+    olusturma_zamani: str

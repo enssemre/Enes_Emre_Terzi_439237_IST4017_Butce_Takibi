@@ -30,6 +30,7 @@ export function Duzen() {
             {kullanici?.rol === 'kullanici' && (
               <>
                 <Link to="/">Genel Bakış</Link>
+                <Link to="/hesaplar">Hesaplar</Link>
                 <Link to="/profil">Profil</Link>
                 <button
                   type="button"

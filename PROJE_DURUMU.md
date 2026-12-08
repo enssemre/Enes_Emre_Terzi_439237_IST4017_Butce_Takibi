@@ -22,7 +22,7 @@
 | :--- | :--- | :--- |
 | **Aşama 1** | Kök belgeler, `outputs/`, `sunucu/` & `istemci/` iskeleti, 7 ORM tablosu ve kısıtlar, `tohum.py`, `conftest.py` + temel testler | **Tamamlandı** |
 | **Aşama 2** | Kayıt/giriş (e-posta yok), OAuth2 JWT, sayfa yenilemede oturumun korunması ve testleri, zorunlu ilk hesap kurulumu, profil düzenleme/şifre değiştirme, E1 profil silme (uygulama yorumu), yönetici rolü | **Tamamlandı** |
-| **Aşama 3** | Nakit/banka/kredi hesap CRUD, sunucuda bakiye hesabı, eksi bakiye gösterimi, tekli/toplu 30 gün arşiv & geri yükleme & kalıcı temizlik | Beklemede |
+| **Aşama 3** | Nakit/banka/kredi hesap CRUD, sunucuda bakiye hesabı, eksi bakiye gösterimi, tekli/toplu 30 gün arşiv & geri yükleme & kalıcı temizlik | **Tamamlandı** |
 | **Aşama 4** | Varsayılan/özel kategoriler (30 gün arşiv), gider odaklı aylık bütçeler (E3 `UniqueConstraint`), süzgeçli/sayfalı işlemler, `12,50` kuruş dönüşümü | Beklemede |
 | **Aşama 5** | Kredi kartı ekstre/limit/asgari/faiz girişi, nakit/banka ödemesi (yetersiz bakiye engeli, asgari altı uyarı), faiz devri (`"Kredi Faizi"` ayrı kalem, tek sayım, mükerrer dönem engeli) | Beklemede |
 | **Aşama 6** | E3 SQL `func.sum` + `group_by` aylık rapor, Genel Bakış paneli (net bakiye/borç ayrımı), düz CSS `ButceCubugu` (%80 turuncu, %100 kırmızı) | Beklemede |
