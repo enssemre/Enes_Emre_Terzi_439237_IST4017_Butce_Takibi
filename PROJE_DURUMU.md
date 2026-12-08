@@ -1,0 +1,31 @@
+# IST4017 Proje 5 — Proje Durumu ve Yol Haritası
+
+- **Ders**: Web Programlama (IST4017), 2026–2027 Güz
+- **Proje**: Proje 5 — Kişisel Bütçe Takibi
+- **Birincil Kaynaklar**: Ders Proje PDF'si (Bölüm 5 & 7), [IST4017_proje_briefi.md](outputs/IST4017_proje_briefi.md), [IST4017_Proje5_Guncel_Proje_Raporu.md](outputs/IST4017_Proje5_Guncel_Proje_Raporu.md)
+- **Kod Stili Referansı**: `tdelphi1981/IST4017-Web-Programlama-2026-2027`
+
+## Netleştirilmiş Kararlar
+- Depo kök klasörleri PDF s. 34 gereği `sunucu/` ve `istemci/` olarak düzenlenir.
+- Kayıt sırasında `ad`, `soyad`, `kullanici_adi` ve `sifre` alınır; **e-posta alanı yoktur**.
+- En az iki rol (`kullanici` ve `yonetici`) uygulanır; yönetici yalnızca varsayılan kategorileri yönetir ve kişisel veri içermeyen anonim özetleri görür.
+- Tüm parasal değerler kuruş cinsinden tamsayıdır; Türkçe ondalık (`12,50`) istemcide kuruşa çevrilir.
+- Kredi kartı harcamaları kategoriye bağlı gider olup kart borcunu artırır; kredi ödemesi gider raporunda ikinci kez sayılmaz. Dönem faizi aylık gider raporunda ayrı `"Kredi Faizi"` kalemi olur ve toplam gidere yalnızca bir kez eklenir; kredi borcu görünümünde de gösterilebilir.
+- Finans hesabı veya kişisel kategori silindiğinde 30 gün arşivlenir (30 gün içinde geri yüklenebilir, arşivliyken yeni işlem yapılamaz, geçmiş görünür), süre sonunda ilişkili verilerle kalıcı silinir.
+- **E1 Uygulama Yorumu**: PDF E1'deki “hesap silinince tüm verinin silinmesi” maddesi, kesin PDF kuralı değil teslim raporunda açıklanacak bir **uygulama yorumu** olarak kullanıcı profilinin kalıcı silinmesi şeklinde ele alınır ve 30 günlük finans hesabı/kategori arşivinden ayrı tutulur.
+- Oturum açıldıktan sonra sayfa yenilendiğinde oturumun korunması **Aşama 2** kapsamına, tamamlanma ölçütüne ve testlerine dâhildir.
+- Beş ek puan özelliği (E1–E5) kapsam dâhilindedir.
+
+## Geliştirme Aşamaları
+
+| Aşama | Kapsam | Durum |
+| :--- | :--- | :--- |
+| **Aşama 1** | Kök belgeler, `outputs/`, `sunucu/` & `istemci/` iskeleti, 7 ORM tablosu ve kısıtlar, `tohum.py`, `conftest.py` + temel testler | **Tamamlandı** |
+| **Aşama 2** | Kayıt/giriş (e-posta yok), OAuth2 JWT, sayfa yenilemede oturumun korunması ve testleri, zorunlu ilk hesap kurulumu, profil düzenleme/şifre değiştirme, E1 profil silme (uygulama yorumu), yönetici rolü | **Tamamlandı** |
+| **Aşama 3** | Nakit/banka/kredi hesap CRUD, sunucuda bakiye hesabı, eksi bakiye gösterimi, tekli/toplu 30 gün arşiv & geri yükleme & kalıcı temizlik | Beklemede |
+| **Aşama 4** | Varsayılan/özel kategoriler (30 gün arşiv), gider odaklı aylık bütçeler (E3 `UniqueConstraint`), süzgeçli/sayfalı işlemler, `12,50` kuruş dönüşümü | Beklemede |
+| **Aşama 5** | Kredi kartı ekstre/limit/asgari/faiz girişi, nakit/banka ödemesi (yetersiz bakiye engeli, asgari altı uyarı), faiz devri (`"Kredi Faizi"` ayrı kalem, tek sayım, mükerrer dönem engeli) | Beklemede |
+| **Aşama 6** | E3 SQL `func.sum` + `group_by` aylık rapor, Genel Bakış paneli (net bakiye/borç ayrımı), düz CSS `ButceCubugu` (%80 turuncu, %100 kırmızı) | Beklemede |
+| **Aşama 7** | E4 CSV dışa aktarma & sütun eşleştirmeli/önizlemeli/şüpheli tekrarlı/atomik banka ekstresi içe aktarma; E5 kullanıcı onaylı tekrarlayan işlemler | Beklemede |
+| **Aşama 8** | E1 güvenlik sertleştirme (tehdit modeli, `/auth/token` hız sınırı, güvenlik başlıkları, gövde sınırı, genel 500, JSON günlükleme), tam IDOR ve yetki testleri | Beklemede |
+| **Aşama 9** | E2 Docker Compose (`nginx` + kalıcı SQLite hacmi) + GitHub Actions CI/CD, teslim `README.md`, PDF rapor & demo hazırlığı | Beklemede |

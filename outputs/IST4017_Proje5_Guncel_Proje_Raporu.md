@@ -1,0 +1,158 @@
+# IST4017 Proje 5 — Güncel Proje Raporu
+
+**Proje:** Kişisel Bütçe Takibi  
+**Ders:** Web Programlama (IST4017), 2026–2027 Güz  
+**Rapor durumu:** Kapsam taslağı; Antigravity ile kodlamaya başlamadan önce uygulama ayrıntıları netleştirilecek.
+
+## 1. Proje özeti
+
+Kullanıcıların nakit, banka ve kredi hesaplarını; gelir/gider hareketlerini; aylık bütçelerini ve kredi kartı ekstre/ödemelerini takip ettiği kişisel finans web uygulaması. Her kullanıcı yalnız kendi finansal verisini görebilir. Yönetici varsayılan kategorileri ve kişisel işlem ayrıntısı içermeyen sayısal özetleri yönetir.
+
+Bu raporda **PDF’de zorunlu** olan gereklilikler ile kullanıcının seçtiği ek kapsam ayrıdır. Kredi ekstresi/ödeme/faiz modeli kullanıcının ek özelliğidir. CSV, otomatik tekrarlayan işlemler, Compose/CI, SQL toplamaları ve güvenlik maddeleri PDF’deki ek puan kapsamıdır.
+
+## 2. Kullanıcılar, kayıt ve profil
+
+- Mevcut kullanıcı kullanıcı adı ve şifresiyle giriş yapar; yeni kullanıcı kayıt olur.
+- Kayıtta ad, soyad, kullanıcı adı ve şifre alınması tasarlanıyor. Kullanıcı ID’si sistem tarafından üretilir; kullanıcıya rol seçtirilmez.
+- Yeni kullanıcı ilk finans hesabını oluşturma adımını atlayamaz. Nakit, banka veya kredi hesabı seçebilir. Sonradan başka hesaplar eklenebilir.
+- Profil ekranından kayıt sırasında girilen kişisel bilgiler düzenlenebilir ve şifre değiştirilebilir.
+- Rol denetimi API tarafında yapılır: kimliksiz istek `401`, yetkisiz istek `403`.
+- Yönetici kullanıcıların kişisel işlem kayıtlarını ve bakiyelerini göremez.
+
+## 3. Uygulama panelleri
+
+### Genel Bakış
+
+- Ay seçici ve gelir, gider, dönem neti özeti.
+- Nakit/banka varlıkları, kredi kartı borcu ve borç düşülmüş net bakiye ayrı gösterilir.
+- Kategori bazında aylık harcama tablosu ve dağılım grafiği.
+- Bütçe kullanım çubukları: %80 üstü turuncu, %100 üstü kırmızı.
+- Hesap kartları, son işlemler ve gelir/gider ekleme kısa yolları.
+
+### İşlemler
+
+- Liste; tarih, hesap, kategori ve işlem türü filtreleri, tarihe göre sıralama ve sayfalama içerir.
+- İşlem alanları: gelir/gider, hesap, kategori, tutar, tarih ve açıklama.
+- Tutar kullanıcıdan Türkçe ondalık biçiminde alınır (`12,50`), kuruş cinsinden pozitif tamsayı saklanır. Gelir/gider türü kategoriden belirlenir.
+- Her kaydın sahibi denetlenir; başka kullanıcıya ait kaynak okuma dahil `404` döner.
+
+### Hesaplar
+
+- Hesap türleri nakit, banka ve kredi; ad ve açılış bakiyesi tutulur.
+- Güncel bakiye sunucuda hesaplanır.
+- Kredi kartı borç miktarı olarak gösterilir; kullanıcı ayrıca kredi limitini girer ve kullanım oranını görebilir.
+- Hesap silme talebinde kayıt 30 gün arşivde kalır, bu sürede geri yüklenebilir ve yeni işlemlerde seçilemez. Süre sonunda hesap ve bağlı kayıtlar kalıcı silinir. Onay öncesi işlem geçmişinin de silineceği bildirilir.
+- Kullanıcı tüm finans hesaplarını veya seçtiği hesap türündeki hesapları topluca arşivleyebilir. Arşivlenen hesapların geçmiş işlemleri görüntülenir; 30 gün içinde geri yüklenebilir.
+- Nakit/banka hesabından yapılan gider bakiyeyi aşarsa bakiye eksiye düşebilir; eksi tutar kullanıcıya borç olarak gösterilir.
+
+### Bütçeler ve kategori analizi
+
+- Aylık bütçe yalnız gider kategorileri için kullanılır; amaç o ay en çok hangi alana harcama yapıldığını görmektir.
+- Her bütçede ay, kategori ve sınır bulunur. Ekran harcanan, kalan tutar ve yüzdeyi gösterir.
+- Aynı kullanıcı/kategori/ay için ikinci bütçe oluşturulamaz; uygulama denetimine ek olarak DB bileşik benzersizlik kısıtı uygulanır.
+- Varsayılan kategoriler ile kullanıcı kategorileri ayrılır. Kullanıcı kendi gelir/gider kategorilerini oluşturabilir; yönetici varsayılan kategorileri yönetir.
+- Silinen kategori 30 gün arşivde kalır ve sonra bağlı verilerle birlikte kalıcı silinir.
+- Arşivli kategoriyle yeni işlem yapılamaz; geçmiş işlemler ve geçmiş raporlardaki kayıtlar görüntülenmeye devam eder. Kategori 30 gün içinde geri yüklenebilir.
+
+### Profil ve yönetim
+
+- Profil: ad, soyad, kullanıcı adı düzenleme; mevcut şifreyi doğrulayarak parola değiştirme.
+- Yönetim: varsayılan kategorilerin yönetimi ve yalnız anonim/sayısal özetler. Kişisel işlem ayrıntıları gösterilmez.
+
+## 4. Kredi kartı borcu, ekstre ve ödeme
+
+Bu bölüm ders PDF’sinin zorunlu kapsamı değildir; kullanıcı tarafından seçilen genişletmedir.
+
+- Kredi borcu, kredi hesabı bakiyesi olarak gösterilir. Kredi limiti, toplam borç, bu ay ödenecek asgari tutar ve kalan ekstre borcu ayrı değerlerdir.
+- Kullanıcı ekstre borcunu, asgari ödeme tutarını, son ödeme tarihini, aylık faiz oranını ve dönem bilgisini elle girer.
+- Kredi kartıyla yapılan alışveriş, seçilen kategoriye bağlı bir gider işlemi olur ve kart borcunu otomatik artırır. Kategori harcama görünümünde ve kredi kartı borç görünümünde yer alabilir; toplam gider yalnızca bir kez sayılır. Limit aşımı için izin/uyarı akışı planlanmaz.
+- Kullanıcı asgari, tam veya özel ödeme seçer. Gerçekte ödenen tutar kayda geçer. Asgariden az ödeme de kabul edilir; asgari altı uyarısı verilir.
+- Ödeme kaynağını kullanıcı nakit/banka hesaplarından seçer. Yeterli bakiye yoksa ödeme kaydedilmez, hesap ve kredi borcu değişmez; kullanıcıya borcun devam ettiği bildirilir.
+- Ödeme, seçili nakit/banka hesabını azaltır ve kredi borcunu aynı tutarda düşürür. Kart alışverişi gider olarak kaydedildiğinden, kart borcu ödemesi harcama bütçesine ikinci kez eklenmez.
+- Harcama analizinde kategori bazında giderler ve kredi kartı harcamaları/borç ayrıntıları ayrı görünümler olur. Bu görünümler aynı kart alışverişlerini gösterebilir; genel gider toplamı bunları mükerrer saymaz. Toplam kredi kartı borcu ayrıca gösterilir.
+- Kalan ekstre borcu sonraki döneme faizle devreder. Kullanıcı yeni dönem/ekstre bilgisini ve oranı girdiğinde faiz hesaplanır; aynı dönem tekrar düzenlendiğinde faiz mükerrer eklenmez. Faiz tahmini kullanıcı girdilerine dayalıdır; banka bağlantısı veya gerçek banka hesaplaması değildir.
+- Faiz hareketi raporda ayrı gider olarak gösterilebilir.
+
+## 5. Ek puan kapsamı — beş madde de seçildi
+
+PDF bu ek maddelerden toplam en fazla 15 ek puan verilebileceğini ve toplam notun 100’ü aşmayacağını belirtiyor. Ek puan için zorunlu kapsamın çalışması ve README’de nasıl deneneceğinin anlatılması gerekiyor.
+
+### E1 — Güvenlik sertleştirme ve silme
+
+- Tehdit modeli: kullanıcılar arası veri sızıntısı, yetkisiz erişim, zayıf parola/kimlik doğrulama, zararlı istekler ve gizli bilgi sızıntısı.
+- Giriş uç noktasında hız sınırlaması.
+- Uygun güvenlik başlıkları.
+- **PDF’de zorunlu (E1):** “Hesap silinince tüm verinin silinmesi.” **Uygulama yorumu:** bunu kullanıcı hesabının silinmesi olarak uygula ve kullanıcıya bağlı tüm verileri kalıcı sil; bu işlem, kullanıcının seçtiği finans hesabı/kategori için 30 günlük arşiv politikasından ayrıdır. Finans hesabı veya kategori silme talebi 30 gün arşivlenir, bu sürede geri alınabilir/yeni işlemde kullanılamaz ve süre sonunda bağlı kayıtlarla kalıcı silinir. Bu yorumu raporda açıkça belirt.
+
+### E2 — Docker Compose ve GitHub Actions
+
+- Docker Compose ile uygulamanın geliştirme/teslim ortamında ayağa kalkması.
+- GitHub Actions her push’ta backend pytest testlerini, TypeScript denetimini ve frontend build’ini çalıştırır.
+- README’de tek komutla başlatma, ortam değişkenleri ve test çalıştırma açıklanır.
+
+### E3 — SQL toplamaları ve veritabanı kısıtı
+
+- Aylık rapor SQLAlchemy `func.sum` ve `group_by` ile tek sorguda kategori bazında hesaplanır.
+- Bütçe tekilliği uygulama kontrolüne ek olarak bileşik DB `UniqueConstraint` ile korunur: `(kullanici_id, kategori_id, ay)`.
+- Çakışma hatası kullanıcıya doğru durum koduyla çevrilir.
+
+### E4 — CSV dışa/içe aktarma
+
+- Dışa aktarma FastAPI `Response` ve `media_type="text/csv"` kullanır; dışa aktarılan satırlar yalnız giriş yapan kullanıcıya aittir.
+- Kullanıcı banka ekstresi CSV dosyasındaki sütunları uygulama alanlarıyla eşleştirerek işlemleri toplu içe aktarabilir. Gerçek banka senkronizasyonu yapılmaz.
+- İçe aktarmadan önce dosya önizlemesi ve satır doğrulaması sunulur. Satırlar `aktarılabilir`, `şüpheli tekrar` veya `hatalı` olarak işaretlenir; kullanıcı geçerli satırları seçip onaylar.
+- Seçilen satırlar tek veritabanı transaction’ında kaydedilir. Kaydetme sırasında hata oluşursa seçilen satırların hiçbiri eklenmez; seçilmeyen, şüpheli veya hatalı satırlar eklenmez.
+
+### E5 — Aylık tekrarlayan işlemler
+
+- Kullanıcı kira/abonelik gibi işlem şablonu oluşturur: açıklama, gider kategorisi, hesap, tutar, başlangıç ve tekrar bilgisi.
+- Vadesi gelen işlem için kullanıcıya bildirim gösterilir. Kullanıcı işlemin gerçekleştiğini onaylayınca kayıt oluşturulur ve ilgili bakiye/borç güncellenir.
+- Kullanıcı her tekrarlayan kural için kullanılacak hesabı/ödeme kaynağını seçer; bu seçimi daha sonra düzenleyebilir.
+- Her kural ve dönem için tek kayıt oluşturulur; aynı dönem ikinci kez onaylanamaz. Oluşan kayıt normal işlem listesinde ve bütçe raporunda görünür.
+
+## 6. Önerilen veri modeli
+
+Kaynak PDF’de önerilen tablolar ve ek özellikler için gerekli genişletmeler:
+
+- `kullanicilar`: kullanıcı adı, parola özeti, rol, ad, soyad.
+- `hesaplar`: kullanıcı, ad, tür, açılış bakiyesi kuruşu, silinme/arşiv tarihi; kredi limiti gerekirse limit kuruşu.
+- `kategoriler`: kullanıcı (boşsa varsayılan), ad, gelir/gider türü, arşiv/silinme tarihleri.
+- `islemler`: kullanıcı, hesap, kategori, pozitif tutar kuruşu, tarih, açıklama, işlem kaynağı.
+- `butceler`: kullanıcı, kategori, ay, sınır kuruşu; kullanıcı/kategori/ay tekilliği.
+- `kredi_ekstreleri`: kredi hesabı, dönem, ekstre borcu, asgari tutar, son ödeme tarihi, aylık oran, ödeme ve faiz bilgisi.
+- `tekrarlayan_islemler`: kullanıcı, hesap, kategori, tutar, açıklama, sıklık, başlangıç/sonraki üretim tarihi, aktiflik.
+- Kredi kartı alışverişleri, kredi ödemeleri ve CSV içe aktarma için işlem türü/bağlantı bilgileri raporda çift sayımı önleyecek şekilde modellenir.
+- Tekrarlayan işlemlerde vadesi gelen onay bekleyen kayıtlar, kural/dönem tekilliği korunarak izlenir; kullanıcı onayı ve işlem oluşturma atomik yapılır.
+
+Para alanları kuruş cinsinden tamsayı saklanır. Gizli anahtar `.env`’den okunur; `.env.example` tutulur, gerçek `.env` ve `*.db` depoya eklenmez.
+
+## 7. Teknoloji ve teslim gereklilikleri
+
+**PDF’de belirtilen yığın:** React 19 + TypeScript + Vite + `react-router`; düz CSS; Python 3.12 + FastAPI + Pydantic 2; SQLAlchemy 2 + SQLite; bcrypt + PyJWT + OAuth2 password akışı; pytest + FastAPI TestClient; Node.js 24 LTS (en az 22), npm ve Python `venv`.
+
+**Ortak zorunlu teslim/kalite:** En az iki rol, beş React sayfası, üç kullanıcı dışı tablo, iki 1–N ilişki, en az bir veritabanı kısıtı, sayfalı bir liste uç noktası, kaynak başına Pydantic giriş/çıkış modelleri, camelCase JSON, en az 15 pytest testi (en az beş yetki/sahiplik testi), `npx tsc --noEmit`, `npm run build`, her rolden örnek hesap içeren tek komutluk tohum verisi.
+
+Teslim paketi: GitHub deposu, kurulum/test ve her rol için demo hesabı içeren README, 4–8 sayfa rapor, 3–5 dakika sesli demo. Demo kayıt/giriş/çıkış, oturumun yenilemede korunması, temel akış, `401/403`, `409/422` ve test çıktısını göstermeli. Ekip ve tarih Teams’te duyurulacak.
+
+## 8. Kodlama için yol haritası
+
+1. **Proje iskeleti:** Antigravity’de yeni bir repo aç; PDF s. 34 teslim koşuluna göre kökte `sunucu/` ve `istemci/`, `.gitignore`, `.env.example` ve kurulum notları oluştur. Teknoloji sürümlerini sabitle.
+2. **Veri modeli ve giriş:** SQLAlchemy tabloları, SQLite bağlantısı, kullanıcı kaydı/girişi, bcrypt/PyJWT, roller, ilk finans hesabı onboarding’i ve rol başına tohum kullanıcıları.
+3. **Hesap/kategori/işlem API’si:** CRUD uç noktaları, kullanıcı sahipliği filtresi, `404/409/422` davranışları, arşivleme ve geri alma.
+4. **Bütçe ve analiz:** Aylık bütçeler, bileşik `UniqueConstraint`, tek SQL `func.sum` + `group_by` raporu, filtreli/sayfalı işlem listesi ve dashboard API’si.
+5. **Temel arayüz:** Giriş/kayıt, Genel Bakış, İşlemler, Hesaplar, Bütçeler, Kategoriler, Profil ve yönetici sayfası; mobil alt gezinme ve boş/yükleme/hata durumları.
+6. **Kredi borcu akışı:** Elle ekstre/limit/asgari tutar/faiz girdileri, kullanıcı tarafından seçilen nakit/banka ödeme hesabı, gerçek ödeme hareketi, asgari altı uyarısı ve dönem devri. Rapor ve bütçede çift sayımı engelle.
+7. **CSV:** Dışa aktarma; banka ekstresi CSV yükleme, önizleme, satır doğrulama, olası yinelenenleri işaretleme ve kullanıcı onayından sonra içe alma.
+8. **Tekrarlayan işlemler:** Aylık şablonlar, vade bildirimi ve kullanıcı onayıyla işlem oluşturma. Kullanıcı hesap/ödeme kaynağını seçebilir ve sonradan değiştirebilir; aynı kural/dönem için ikinci kayıt oluşturulamaz.
+9. **Güvenlik ve yaşam döngüsü:** Tehdit modeli, login rate limit, CSP/X-Content-Type-Options/frame/referrer güvenlik başlıkları (HSTS yalnız HTTPS dağıtımında), 30 günlük arşiv ve zamanlanmış kalıcı temizlik.
+10. **Dağıtım ve teslim:** Docker Compose (API, istemci/web ve kalıcı SQLite volume); GitHub Actions’ta her push için pytest, TypeScript denetimi ve frontend build; README, rapor ve demo.
+
+### Kodlama sırasında kullanılacak varsayılanlar
+
+- Aylık faiz kullanıcıdan yüzde biçiminde (ör. `%3,00`) alınır; sonraki dönem ekstresi girilince önceki devreden tutara bir kez uygulanır; sonuç kuruşa en yakın tam sayıya yuvarlanır. Tekrar hesaplama aynı döneme ikinci faiz kaydı eklemez.
+- CSV içe aktarmada kullanıcı sütunları eşleştirir; satırlar aktarılabilir/şüpheli tekrar/hatalı olarak önizlenir. Kullanıcının seçtiği geçerli satırlar tek transaction’da yazılır; herhangi bir yazma hatasında tüm seçili aktarım geri alınır.
+- Tekrarlayan işlem vadesi geldiğinde önce kullanıcıya bildirim gösterilir; işlem yalnız kullanıcı onaylayınca oluşturulur. Seçilen hesap/ödeme kaynağı sonradan düzenlenebilir.
+- Nakit/banka giderleri hesap bakiyesini aşarsa eksi bakiye oluşabilir ve bu tutar borç olarak gösterilir.
+- Docker Compose SQLite dosyasını kalıcı volume’da tutar. Gerçek `.env` ve veritabanı dosyası depoya girmez.
+
+Bu varsayılanlar yeni ürün özellikleri eklemez; uygulama detaylarını başlatmak için kullanılan proje kararlarıdır. Geliştirme sırasında kullanıcı değiştirebilir.
