@@ -4,9 +4,13 @@ import { KorumaliRota } from './bilesenler/KorumaliRota.tsx';
 import { OturumProvider } from './context/OturumContext.tsx';
 import { BaslangicSayfasi } from './sayfalar/BaslangicSayfasi.tsx';
 import { BulunamadiSayfasi } from './sayfalar/BulunamadiSayfasi.tsx';
+import { ButcelerSayfasi } from './sayfalar/ButcelerSayfasi.tsx';
 import { GirisSayfasi } from './sayfalar/GirisSayfasi.tsx';
 import { HesaplarSayfasi } from './sayfalar/HesaplarSayfasi.tsx';
 import { IlkKurulumSayfasi } from './sayfalar/IlkKurulumSayfasi.tsx';
+import { IslemFormuSayfasi } from './sayfalar/IslemFormuSayfasi.tsx';
+import { IslemlerSayfasi } from './sayfalar/IslemlerSayfasi.tsx';
+import { KategorilerSayfasi } from './sayfalar/KategorilerSayfasi.tsx';
 import { KayitSayfasi } from './sayfalar/KayitSayfasi.tsx';
 import { ProfilSayfasi } from './sayfalar/ProfilSayfasi.tsx';
 import { YonetimPaneli } from './sayfalar/YonetimPaneli.tsx';
@@ -46,6 +50,46 @@ export function App() {
                   ilkHesapZorunlu={false}
                 >
                   <HesaplarSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="kategoriler"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <KategorilerSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="butceler"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <ButcelerSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="islemler"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <IslemlerSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="islemler/yeni"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <IslemFormuSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="islemler/:id"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <IslemFormuSayfasi />
                 </KorumaliRota>
               }
             />

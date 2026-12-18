@@ -109,7 +109,7 @@ class KategoriDB(Base):
 
     kullanici: Mapped["KullaniciDB | None"] = relationship(back_populates="kategoriler")
     islemler: Mapped[list["IslemDB"]] = relationship(
-        back_populates="kategori", cascade="all, delete-orphan"
+        back_populates="kategori", passive_deletes=True
     )
     butceler: Mapped[list["ButceDB"]] = relationship(
         back_populates="kategori", cascade="all, delete-orphan"
@@ -167,7 +167,10 @@ class IslemDB(Base):
         ForeignKey("hesaplar.id", ondelete="SET NULL"), default=None
     )
     kategori_id: Mapped[int | None] = mapped_column(
-        ForeignKey("kategoriler.id", ondelete="CASCADE"), default=None
+        ForeignKey("kategoriler.id", ondelete="SET NULL"), default=None
+    )
+    kategori_adi_anlik: Mapped[str | None] = mapped_column(
+        String(80), default=None
     )
     tur: Mapped[str] = mapped_column(String(20))
     kaynak: Mapped[str] = mapped_column(String(20), default="elle")

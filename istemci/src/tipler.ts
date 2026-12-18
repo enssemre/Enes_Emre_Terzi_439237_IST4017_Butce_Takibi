@@ -111,6 +111,8 @@ export interface HesapIslemGecmisi {
   readonly hesapId: number;
   readonly karsiHesapId: number | null;
   readonly kategoriId: number | null;
+  kategoriAdi?: string | null;
+  kategoriSilindiMi?: boolean;
   tur: IslemTuru;
   kaynak: string;
   tutarKurus: number;
@@ -125,6 +127,8 @@ export interface VarsayilanKategori {
   readonly id: number;
   ad: string;
   tur: KategoriTuru;
+  arsivlendiMi: boolean;
+  arsivlenmeZamani: string | null;
   olusturmaZamani: string;
 }
 
@@ -142,25 +146,115 @@ export interface YonetimOzeti {
   toplamIslemSayisi: number;
 }
 
+export interface Kategori {
+  readonly id: number;
+  ad: string;
+  tur: KategoriTuru;
+  varsayilanMi: boolean;
+  arsivlendiMi: boolean;
+  arsivlenmeZamani: string | null;
+  kaliciSilmeZamani: string | null;
+  olusturmaZamani: string;
+}
+
+export interface KategoriGirdi {
+  ad: string;
+  tur: KategoriTuru;
+}
+
+export interface KategoriBagliButceOzeti {
+  readonly id: number;
+  ay: string;
+  sinirKurus: number;
+}
+
+export interface KategoriBagliTekrarlayanOzeti {
+  readonly id: number;
+  hesapId: number;
+  tutarKurus: number;
+  aciklama: string;
+  sonrakiTarih: string;
+  aktifMi: boolean;
+}
+
+export interface KategoriBagliKayitOzeti {
+  kategori: Kategori;
+  islemSayisi: number;
+  butceler: KategoriBagliButceOzeti[];
+  tekrarlayanlar: KategoriBagliTekrarlayanOzeti[];
+}
+
 export type IslemTuru = 'gelir' | 'gider' | 'kredi_odemesi' | 'kredi_faizi';
 
 export interface Islem {
   readonly id: number;
-  readonly kullaniciId: number;
   readonly hesapId: number;
+  hesapAdi: string;
+  readonly karsiHesapId: number | null;
   readonly kategoriId: number | null;
+  kategoriAdi: string;
+  kategoriSilindiMi: boolean;
+  kategoriArsivliMi: boolean;
   tur: IslemTuru;
+  kaynak: string;
+  tutarKurus: number;
+  tarih: string;
+  aciklama: string;
+  eksiBakiyeUyari: boolean;
+  olusturmaZamani: string;
+}
+
+export interface IslemGirdi {
+  hesapId: number;
+  kategoriId: number;
   tutarKurus: number;
   tarih: string;
   aciklama: string;
 }
 
+export interface IslemSayfaYaniti {
+  kayitlar: Islem[];
+  toplam: number;
+}
+
 export interface Butce {
   readonly id: number;
-  readonly kullaniciId: number;
   readonly kategoriId: number;
+  kategoriAdi: string;
+  kategoriArsivliMi: boolean;
   ay: string;
   sinirKurus: number;
+  harcananKurus: number;
+  kalanKurus: number;
+  yuzde: number;
+  olusturmaZamani: string;
+}
+
+export interface ButceOlusturGirdi {
+  kategoriId: number;
+  ay: string;
+  sinirKurus: number;
+}
+
+export interface ButceGuncelleGirdi {
+  sinirKurus: number;
+}
+
+export interface KategoriAylikToplam {
+  kategoriId: number | null;
+  kategoriAdi: string;
+  kategoriSilindiMi: boolean;
+  kategoriArsivliMi: boolean;
+  tur: IslemTuru;
+  toplamKurus: number;
+}
+
+export interface AylikKategoriRaporu {
+  ay: string;
+  toplamGelirKurus: number;
+  toplamGiderKurus: number;
+  netKurus: number;
+  kategoriler: KategoriAylikToplam[];
 }
 
 export interface SaglikDurumu {

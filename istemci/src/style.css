@@ -301,6 +301,28 @@ button:disabled {
   color: var(--tehlike);
 }
 
+.metin-basari {
+  color: var(--basari);
+}
+
+.baglanti-ikincil {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.butce-cubuk-kapsayici {
+  margin-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.butce-cubuk-metin {
+  font-size: 0.85rem;
+  color: var(--ikincil-metin);
+}
+
 .kredi-limit-kutusu {
   display: flex;
   flex-direction: column;

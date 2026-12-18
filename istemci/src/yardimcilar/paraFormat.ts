@@ -1,6 +1,8 @@
+export const AZAMI_TUTAR_KURUS = 1_000_000_000_000n;
+
 /**
  * Türkçe ondalık tutar girişini ("12,50") pozitif kuruş tamsayısına çevirir.
- * Geçersiz biçimlerde ve sıfır/negatif değerlerde `null` döner.
+ * Geçersiz biçimlerde, sıfır/negatif değerlerde ve taşma sınırının üstünde `null` döner.
  */
 export function kurusaCevir(metin: string): number | null {
   const temiz = metin.trim();
@@ -8,8 +10,16 @@ export function kurusaCevir(metin: string): number | null {
     return null;
   }
   const [tlParca, kurusParca = ''] = temiz.split(',');
-  const sayi = Number(tlParca) * 100 + Number((kurusParca + '00').slice(0, 2));
-  return Number.isSafeInteger(sayi) && sayi > 0 ? sayi : null;
+  try {
+    const kurusBig =
+      BigInt(tlParca) * 100n + BigInt((kurusParca + '00').slice(0, 2));
+    if (kurusBig <= 0n || kurusBig > AZAMI_TUTAR_KURUS) {
+      return null;
+    }
+    return Number(kurusBig);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -22,4 +32,14 @@ export function tlBicimle(kurus: number): string {
   const kurusKismi = mutlak % 100;
   const tlKismi = (mutlak - kurusKismi) / 100;
   return `${isaret}${tlKismi},${String(kurusKismi).padStart(2, '0')} TL`;
+}
+
+/**
+ * Kuruş tutarını form girişlerinde düzenlenebilir "12,50" biçimine çevirir.
+ */
+export function kurusuGirdiMetnineCevir(kurus: number): string {
+  const mutlak = Math.abs(Math.trunc(kurus));
+  const kurusKismi = mutlak % 100;
+  const tlKismi = (mutlak - kurusKismi) / 100;
+  return `${tlKismi},${String(kurusKismi).padStart(2, '0')}`;
 }

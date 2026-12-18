@@ -18,6 +18,7 @@ from app.orm_modeller import (
     KategoriDB,
     KullaniciDB,
 )
+from app.sema_gecisi import sqlite_semasini_guncelle
 from app.veritabani import Base, SessionLocal, engine
 
 VARSAYILAN_KATEGORILER: list[tuple[str, str]] = [
@@ -251,11 +252,13 @@ def tohum_yukle(db: Session) -> dict[str, int]:
             )
         ).scalar_one_or_none()
         if mevcut_islem is None:
+            kategori = db.get(KategoriDB, kategori_id)
             db.add(
                 IslemDB(
                     kullanici_id=kullanici_id,
                     hesap_id=hesap_id,
                     kategori_id=kategori_id,
+                    kategori_adi_anlik=kategori.ad if kategori else None,
                     tur=tur,
                     kaynak="elle",
                     tutar_kurus=tutar,
@@ -297,8 +300,9 @@ def tohum_yukle(db: Session) -> dict[str, int]:
 
 
 def main() -> None:
-    """Tabloları oluşturur ve tohum verisini yükler."""
+    """Tabloları oluşturur, gerekirse SQLite geçişini uygular ve tohum verisini yükler."""
     Base.metadata.create_all(engine)
+    sqlite_semasini_guncelle(engine)
     db = SessionLocal()
     try:
         sonuc = tohum_yukle(db)

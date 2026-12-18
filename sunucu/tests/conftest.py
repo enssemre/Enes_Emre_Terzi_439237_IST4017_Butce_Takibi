@@ -65,9 +65,15 @@ def client(test_db_session_fabrikasi):
             db.close()
 
     app.dependency_overrides[get_db] = _get_db_test
-    with TestClient(app) as test_istemcisi:
-        yield test_istemcisi
-    app.dependency_overrides.clear()
+    app.state.session_fabrikasi = test_db_session_fabrikasi
+    app.state.arsiv_temizlik_aralik_saniye = 300.0
+    try:
+        with TestClient(app) as test_istemcisi:
+            yield test_istemcisi
+    finally:
+        app.state.session_fabrikasi = None
+        app.state.arsiv_temizlik_aralik_saniye = None
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture

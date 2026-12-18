@@ -5,11 +5,18 @@ import type {
   YonetimOzeti,
 } from '../tipler.ts';
 
+export type VarsayilanKategoriDurumu = 'tumu' | 'aktif' | 'arsiv';
+
 export async function varsayilanKategorileriGetir(
   token: string,
+  durum: VarsayilanKategoriDurumu = 'tumu',
   signal?: AbortSignal,
 ): Promise<VarsayilanKategori[]> {
-  return apiGet<VarsayilanKategori[]>('/yonetim/kategoriler', { token, signal });
+  const parametre = new URLSearchParams({ durum });
+  return apiGet<VarsayilanKategori[]>(
+    `/yonetim/kategoriler?${parametre.toString()}`,
+    { token, signal },
+  );
 }
 
 export async function varsayilanKategoriEkle(
@@ -35,11 +42,24 @@ export async function varsayilanKategoriGuncelle(
   );
 }
 
-export async function varsayilanKategoriSil(
+export async function varsayilanKategoriArsivle(
   kategoriId: number,
   token: string,
-): Promise<void> {
-  await apiDelete(`/yonetim/kategoriler/${kategoriId}`, { token });
+): Promise<VarsayilanKategori> {
+  return apiDelete<VarsayilanKategori>(`/yonetim/kategoriler/${kategoriId}`, {
+    token,
+  });
+}
+
+export async function varsayilanKategoriGeriYukle(
+  kategoriId: number,
+  token: string,
+): Promise<VarsayilanKategori> {
+  return apiPost<Record<string, never>, VarsayilanKategori>(
+    `/yonetim/kategoriler/${kategoriId}/geri-yukle`,
+    {},
+    { token },
+  );
 }
 
 export async function yonetimOzetiniGetir(

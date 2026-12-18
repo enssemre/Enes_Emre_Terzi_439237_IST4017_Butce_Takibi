@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam taslağı; Antigravity ile kodlamaya başlamadan önce uygulama ayrıntıları netleştirilecek.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–3 tamamlandı; Aşama 4 başlamadan önce kod incelemesinde belirlenen kategori arşiv/silme davranışı aşağıdaki onaylı kararlarla güncellendi. Uygulama bu kararlara göre Aşama 4’te yapılacak.
 
 ## 1. Proje özeti
 
@@ -51,8 +51,8 @@ Bu raporda **PDF’de zorunlu** olan gereklilikler ile kullanıcının seçtiği
 - Her bütçede ay, kategori ve sınır bulunur. Ekran harcanan, kalan tutar ve yüzdeyi gösterir.
 - Aynı kullanıcı/kategori/ay için ikinci bütçe oluşturulamaz; uygulama denetimine ek olarak DB bileşik benzersizlik kısıtı uygulanır.
 - Varsayılan kategoriler ile kullanıcı kategorileri ayrılır. Kullanıcı kendi gelir/gider kategorilerini oluşturabilir; yönetici varsayılan kategorileri yönetir.
-- Silinen kategori 30 gün arşivde kalır ve sonra bağlı verilerle birlikte kalıcı silinir.
-- Arşivli kategoriyle yeni işlem yapılamaz; geçmiş işlemler ve geçmiş raporlardaki kayıtlar görüntülenmeye devam eder. Kategori 30 gün içinde geri yüklenebilir.
+- **Kişisel kategoriler:** Arşivlenince 30 gün içinde geri yüklenebilir; bu sürede yeni işlemlerde seçilemez. Geçmiş işlemler, bağlı bütçeler ve tekrarlayan işlem kuralları görüntülenebilir; arşivli kategoriyle yeni işlem veya bütçe/tekrarlayan işlem üretimi yapılamaz. 30 gün sonunda kategori, bağlı bütçeler ve tekrarlayan işlem kuralları silinir. Tamamlanmış işlemler silinmez: tutar ve tarih korunur, kategori bağlantısı kaldırılır ve kategori adı `Silinmiş kategori: [kategori adı]` biçiminde geçmişte gösterilir. Bu nedenle işlem tablosunda kategori adı anlık görüntüsü saklanmalı ve kategori yabancı anahtarı kategori silinince işlemi silmemelidir.
+- **Yönetici varsayılan kategorileri:** Kişisel kategorilerden ayrı yaşam döngüsüne sahiptir. Arşivlenmiş varsayılan kategori yeni işlemlerde kullanılamaz; mevcut geçmiş işlemlerinde ve ilişkili bilgilerde görünür kalır. Yönetici geri yükleyebilir. Geçmiş işlemlerde kullanılmış varsayılan kategori, bu geçmişi etkileyecek şekilde kalıcı silinemez; varsayılan kategoriler için otomatik 30 günlük kalıcı silme uygulanmaz.
 
 ### Profil ve yönetim
 
@@ -116,8 +116,8 @@ Kaynak PDF’de önerilen tablolar ve ek özellikler için gerekli genişletmele
 
 - `kullanicilar`: kullanıcı adı, parola özeti, rol, ad, soyad.
 - `hesaplar`: kullanıcı, ad, tür, açılış bakiyesi kuruşu, silinme/arşiv tarihi; kredi limiti gerekirse limit kuruşu.
-- `kategoriler`: kullanıcı (boşsa varsayılan), ad, gelir/gider türü, arşiv/silinme tarihleri.
-- `islemler`: kullanıcı, hesap, kategori, pozitif tutar kuruşu, tarih, açıklama, işlem kaynağı.
+- `kategoriler`: kullanıcı (boşsa varsayılan), ad, gelir/gider türü ve arşiv zamanı. Kişisel kategorilerde ayrıca kalıcı silme zamanı tutulur; varsayılan kategoriler arşiv zamanını tutar ve otomatik kalıcı silme tarihi almaz.
+- `islemler`: kullanıcı, hesap, isteğe bağlı kategori bağlantısı, kategori adı anlık görüntüsü, pozitif tutar kuruşu, tarih, açıklama, işlem kaynağı. Kişisel kategori kalıcı silinirken tamamlanmış işlemin kategori bağlantısı boşaltılır; kategori adı anlık görüntüsü geçmiş etiketi oluşturmak için korunur.
 - `butceler`: kullanıcı, kategori, ay, sınır kuruşu; kullanıcı/kategori/ay tekilliği.
 - `kredi_ekstreleri`: kredi hesabı, dönem, ekstre borcu, asgari tutar, son ödeme tarihi, aylık oran, ödeme ve faiz bilgisi.
 - `tekrarlayan_islemler`: kullanıcı, hesap, kategori, tutar, açıklama, sıklık, başlangıç/sonraki üretim tarihi, aktiflik.
@@ -138,13 +138,13 @@ Teslim paketi: GitHub deposu, kurulum/test ve her rol için demo hesabı içeren
 
 1. **Proje iskeleti:** Antigravity’de yeni bir repo aç; PDF s. 34 teslim koşuluna göre kökte `sunucu/` ve `istemci/`, `.gitignore`, `.env.example` ve kurulum notları oluştur. Teknoloji sürümlerini sabitle.
 2. **Veri modeli ve giriş:** SQLAlchemy tabloları, SQLite bağlantısı, kullanıcı kaydı/girişi, bcrypt/PyJWT, roller, ilk finans hesabı onboarding’i ve rol başına tohum kullanıcıları.
-3. **Hesap/kategori/işlem API’si:** CRUD uç noktaları, kullanıcı sahipliği filtresi, `404/409/422` davranışları, arşivleme ve geri alma.
+3. **Hesap/kategori/işlem API’si:** CRUD uç noktaları, kullanıcı sahipliği filtresi, `404/409/422` davranışları, hesap ve kişisel kategori arşivleme/geri alma. Kişisel kategori süresi dolunca bütçe ve tekrarlayan şablon silinir; tamamlanmış işlemler kategori adı anlık görüntüsüyle korunur. Yönetici varsayılan kategorileri arşivlenir/geri yüklenir ve geçmiş kayıt kullanımı varsa kalıcı silinemez.
 4. **Bütçe ve analiz:** Aylık bütçeler, bileşik `UniqueConstraint`, tek SQL `func.sum` + `group_by` raporu, filtreli/sayfalı işlem listesi ve dashboard API’si.
 5. **Temel arayüz:** Giriş/kayıt, Genel Bakış, İşlemler, Hesaplar, Bütçeler, Kategoriler, Profil ve yönetici sayfası; mobil alt gezinme ve boş/yükleme/hata durumları.
 6. **Kredi borcu akışı:** Elle ekstre/limit/asgari tutar/faiz girdileri, kullanıcı tarafından seçilen nakit/banka ödeme hesabı, gerçek ödeme hareketi, asgari altı uyarısı ve dönem devri. Rapor ve bütçede çift sayımı engelle.
 7. **CSV:** Dışa aktarma; banka ekstresi CSV yükleme, önizleme, satır doğrulama, olası yinelenenleri işaretleme ve kullanıcı onayından sonra içe alma.
 8. **Tekrarlayan işlemler:** Aylık şablonlar, vade bildirimi ve kullanıcı onayıyla işlem oluşturma. Kullanıcı hesap/ödeme kaynağını seçebilir ve sonradan değiştirebilir; aynı kural/dönem için ikinci kayıt oluşturulamaz.
-9. **Güvenlik ve yaşam döngüsü:** Tehdit modeli, login rate limit, CSP/X-Content-Type-Options/frame/referrer güvenlik başlıkları (HSTS yalnız HTTPS dağıtımında), 30 günlük arşiv ve zamanlanmış kalıcı temizlik.
+9. **Güvenlik ve yaşam döngüsü:** Tehdit modeli, login rate limit, CSP/X-Content-Type-Options/frame/referrer güvenlik başlıkları (HSTS yalnız HTTPS dağıtımında), 30 günlük arşiv ve zamanlanmış kalıcı temizlik. Kişisel kategoriler için arşiv ve kalıcı silme zamanları kaydedilir; varsayılan kategorilerde arşiv zamanı tutulur, otomatik kalıcı silme zamanı uygulanmaz. Uygulama çalışırken süresi dolan kişisel kategorileri temizleyen arka plan görevi çalışır; uygulama yeniden başladığında süresi geçmiş kayıtlar ilk fırsatta temizlenir.
 10. **Dağıtım ve teslim:** Docker Compose (API, istemci/web ve kalıcı SQLite volume); GitHub Actions’ta her push için pytest, TypeScript denetimi ve frontend build; README, rapor ve demo.
 
 ### Kodlama sırasında kullanılacak varsayılanlar
@@ -154,5 +154,13 @@ Teslim paketi: GitHub deposu, kurulum/test ve her rol için demo hesabı içeren
 - Tekrarlayan işlem vadesi geldiğinde önce kullanıcıya bildirim gösterilir; işlem yalnız kullanıcı onaylayınca oluşturulur. Seçilen hesap/ödeme kaynağı sonradan düzenlenebilir.
 - Nakit/banka giderleri hesap bakiyesini aşarsa eksi bakiye oluşabilir ve bu tutar borç olarak gösterilir.
 - Docker Compose SQLite dosyasını kalıcı volume’da tutar. Gerçek `.env` ve veritabanı dosyası depoya girmez.
+
+### Aşama 4 için kabul ölçütleri: kategori arşivi ve kalıcı silme
+
+- Kişisel kategori arşivlenince arşiv zamanı ve kalıcı silme zamanı kaydedilir; 30 gün dolmadan geri yüklenebilir.
+- Arşivli kişisel kategori yeni işlem, bütçe veya tekrarlayan işlem üretiminde kullanılamaz; mevcut bağlı bilgiler okunabilir.
+- 30 gün dolunca kategori, bütçeleri ve tekrarlayan işlem şablonları silinir; oluşmuş işlemlerin tutar/tarih alanları korunur ve kategori adı `Silinmiş kategori: [kategori adı]` olarak gösterilir.
+- Varsayılan kategoriyi arşivleme yeni kullanımını engeller; geçmiş kayıtlar ve ilişkili bilgiler görünür kalır. Yönetici geri yükleyebilir. Kullanılmış varsayılan kategori geçmiş kullanıcı verisini silerek kaldırılamaz.
+- Testler bu davranışları hem kişisel hem varsayılan kategoriler için, başka kullanıcıların verisinin etkilenmediğini de doğrulayarak kapsar.
 
 Bu varsayılanlar yeni ürün özellikleri eklemez; uygulama detaylarını başlatmak için kullanılan proje kararlarıdır. Geliştirme sırasında kullanıcı değiştirebilir.

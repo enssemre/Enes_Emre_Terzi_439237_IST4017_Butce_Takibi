@@ -11,7 +11,9 @@
 - En az iki rol (`kullanici` ve `yonetici`) uygulanır; yönetici yalnızca varsayılan kategorileri yönetir ve kişisel veri içermeyen anonim özetleri görür.
 - Tüm parasal değerler kuruş cinsinden tamsayıdır; Türkçe ondalık (`12,50`) istemcide kuruşa çevrilir.
 - Kredi kartı harcamaları kategoriye bağlı gider olup kart borcunu artırır; kredi ödemesi gider raporunda ikinci kez sayılmaz. Dönem faizi aylık gider raporunda ayrı `"Kredi Faizi"` kalemi olur ve toplam gidere yalnızca bir kez eklenir; kredi borcu görünümünde de gösterilebilir.
-- Finans hesabı veya kişisel kategori silindiğinde 30 gün arşivlenir (30 gün içinde geri yüklenebilir, arşivliyken yeni işlem yapılamaz, geçmiş görünür), süre sonunda ilişkili verilerle kalıcı silinir.
+- **Yönetici varsayılan kategorileri**: Arşivleme zamanı kaydedilir ancak otomatik kalıcı silme yapılmaz; yönetici tarafından açıkça geri yüklenebilir (`POST /yonetim/kategoriler/{id}/geri-yukle`). Arşivli varsayılan kategori yeni kayıtlarda kullanılamaz (`409`), aynı ad ve türde yeni kategori eklemek otomatik geri yükleme yapmaz (`409`); geçmiş kayıtlar görünür kalır.
+- Finans hesabı silindiğinde 30 gün arşivlenir (30 gün içinde geri yüklenebilir, arşivliyken yeni işlem yapılamaz, geçmiş görünür), süre sonunda ilişkili verilerle arka plan temizlik döngüsünde (`lifespan`) kalıcı silinir.
+- Kişisel kategori silindiğinde 30 gün arşivlenir (geri yüklenebilir, yeni işlemlerde seçilemez; mevcut bütçe/tekrarlayan şablonlar yalnızca görüntülenir), 30 gün dolunca arka plan temizliğinde kategori, bağlı bütçeler ve tekrarlayan işlem şablonları silinirken tamamlanmış işlemler tutar ve tarihleriyle korunur (`kategori_id=None`, `Silinmiş kategori: [kategori adı]`).
 - **E1 Uygulama Yorumu**: PDF E1'deki “hesap silinince tüm verinin silinmesi” maddesi, kesin PDF kuralı değil teslim raporunda açıklanacak bir **uygulama yorumu** olarak kullanıcı profilinin kalıcı silinmesi şeklinde ele alınır ve 30 günlük finans hesabı/kategori arşivinden ayrı tutulur.
 - Oturum açıldıktan sonra sayfa yenilendiğinde oturumun korunması **Aşama 2** kapsamına, tamamlanma ölçütüne ve testlerine dâhildir.
 - Beş ek puan özelliği (E1–E5) kapsam dâhilindedir.
@@ -23,7 +25,7 @@
 | **Aşama 1** | Kök belgeler, `outputs/`, `sunucu/` & `istemci/` iskeleti, 7 ORM tablosu ve kısıtlar, `tohum.py`, `conftest.py` + temel testler | **Tamamlandı** |
 | **Aşama 2** | Kayıt/giriş (e-posta yok), OAuth2 JWT, sayfa yenilemede oturumun korunması ve testleri, zorunlu ilk hesap kurulumu, profil düzenleme/şifre değiştirme, E1 profil silme (uygulama yorumu), yönetici rolü | **Tamamlandı** |
 | **Aşama 3** | Nakit/banka/kredi hesap CRUD, sunucuda bakiye hesabı, eksi bakiye gösterimi, tekli/toplu 30 gün arşiv & geri yükleme & kalıcı temizlik | **Tamamlandı** |
-| **Aşama 4** | Varsayılan/özel kategoriler (30 gün arşiv), gider odaklı aylık bütçeler (E3 `UniqueConstraint`), süzgeçli/sayfalı işlemler, `12,50` kuruş dönüşümü | Beklemede |
+| **Aşama 4** | Varsayılan/özel kategori arşivi ve geri yükleme, 30 gün sonu işlem koruma + SQLite şema geçişi, arka plan arşiv temizlik döngüsü (`lifespan`), gider odaklı aylık bütçeler (E3 `UniqueConstraint` ve `func.sum`+`group_by`), süzgeçli/sayfalı işlemler, `12,50` kuruş dönüşümü | **Tamamlandı** |
 | **Aşama 5** | Kredi kartı ekstre/limit/asgari/faiz girişi, nakit/banka ödemesi (yetersiz bakiye engeli, asgari altı uyarı), faiz devri (`"Kredi Faizi"` ayrı kalem, tek sayım, mükerrer dönem engeli) | Beklemede |
 | **Aşama 6** | E3 SQL `func.sum` + `group_by` aylık rapor, Genel Bakış paneli (net bakiye/borç ayrımı), düz CSS `ButceCubugu` (%80 turuncu, %100 kırmızı) | Beklemede |
 | **Aşama 7** | E4 CSV dışa aktarma & sütun eşleştirmeli/önizlemeli/şüpheli tekrarlı/atomik banka ekstresi içe aktarma; E5 kullanıcı onaylı tekrarlayan işlemler | Beklemede |

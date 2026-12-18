@@ -1,10 +1,11 @@
 """30 günlük arşivleme zamanı ve süresi dolan arşivlerin kalıcı temizliği.
 
-Kullanıcı bir finans hesabını veya kişisel kategoriyi sildiğinde kayıt hemen
-yok edilmez; 30 gün arşivde tutulur (geri yüklenebilir, yeni işlemlere kapalıdır,
-geçmiş görünür). Süre dolduğunda bağlı işlem ve bütçe kayıtlarıyla birlikte
-kalıcı olarak silinir. Bu mekanizma E1 kapsamındaki kullanıcı profili silmeden
-ayrıdır.
+- Finans hesapları ve kişisel kategoriler silindiğinde 30 gün arşivlenir.
+- Süre dolduğunda kişisel kategoriye bağlı bütçeler ve tekrarlayan işlem
+  şablonları silinir; tamamlanmış işlemler ise silinmez, kategori bağlantısı
+  koparılır (`kategori_id = None`) ve anlık kategori adı korunur.
+- Yönetici tarafından yönetilen varsayılan kategoriler (`kullanici_id IS NULL`)
+  asla otomatik kalıcı silme akışına girmez.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -12,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.orm_modeller import HesapDB, KategoriDB
+from app.orm_modeller import HesapDB, IslemDB, KategoriDB
 
 ARSIV_GUN_SURESI = 30
 
@@ -31,7 +32,7 @@ def suresi_dolan_arsivleri_temizle(
     kullanici_id: int | None = None,
     simdi: datetime | None = None,
 ) -> dict[str, int]:
-    """30 günlük arşiv süresi dolmuş hesap ve kişisel kategorileri kalıcı siler."""
+    """30 günlük arşiv süresi dolmuş hesapları ve kişisel kategorileri kalıcı siler."""
     an = simdi or datetime.now(timezone.utc)
     if an.tzinfo is None:
         an = an.replace(tzinfo=timezone.utc)
@@ -49,6 +50,8 @@ def suresi_dolan_arsivleri_temizle(
     for hesap in silinecek_hesaplar:
         db.delete(hesap)
 
+    # Yalnızca kişisel kategoriler (kullanici_id IS NOT NULL) otomatik temizlenir;
+    # varsayılan kategoriler (kullanici_id IS NULL) asla otomatik silinmez.
     kategori_stmt = select(KategoriDB).where(
         KategoriDB.kullanici_id.is_not(None),
         KategoriDB.arsivlendi_mi.is_(True),
@@ -60,6 +63,19 @@ def suresi_dolan_arsivleri_temizle(
 
     silinecek_kategoriler = db.execute(kategori_stmt).scalars().all()
     for kategori in silinecek_kategoriler:
+        # Tamamlanmış işlemler silinmez; kategori adı anlık görüntüsü güncellenir
+        # ve kategori bağlantısı koparılır.
+        bagli_islemler = (
+            db.execute(
+                select(IslemDB).where(IslemDB.kategori_id == kategori.id)
+            )
+            .scalars()
+            .all()
+        )
+        for islem in bagli_islemler:
+            islem.kategori_adi_anlik = kategori.ad
+            islem.kategori_id = None
+        db.flush()
         db.delete(kategori)
 
     if silinecek_hesaplar or silinecek_kategoriler:

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiHatasi } from '../api/istemci.ts';
 import {
+  varsayilanKategoriArsivle,
   varsayilanKategoriEkle,
+  varsayilanKategoriGeriYukle,
   varsayilanKategoriGuncelle,
   varsayilanKategorileriGetir,
-  varsayilanKategoriSil,
   yonetimOzetiniGetir,
 } from '../api/yonetim.ts';
 import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
@@ -23,6 +24,7 @@ export function YonetimPaneli() {
   const [kategoriler, setKategoriler] = useState<VarsayilanKategori[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
+  const [bilgiMesaji, setBilgiMesaji] = useState<string | null>(null);
 
   const [yeniAd, setYeniAd] = useState('');
   const [yeniTur, setYeniTur] = useState<KategoriTuru>('gider');
@@ -36,7 +38,7 @@ export function YonetimPaneli() {
       try {
         const [ozetVeri, kategoriListesi] = await Promise.all([
           yonetimOzetiniGetir(token, signal),
-          varsayilanKategorileriGetir(token, signal),
+          varsayilanKategorileriGetir(token, 'tumu', signal),
         ]);
         setOzet(ozetVeri);
         setKategoriler(kategoriListesi);
@@ -65,6 +67,7 @@ export function YonetimPaneli() {
     e.preventDefault();
     if (!token) return;
     setHata(null);
+    setBilgiMesaji(null);
     setIslemSuruyor(true);
     try {
       if (duzenlenenId !== null) {
@@ -73,11 +76,13 @@ export function YonetimPaneli() {
           { ad: yeniAd.trim(), tur: yeniTur },
           token,
         );
+        setBilgiMesaji('Varsayılan kategori güncellendi.');
       } else {
         await varsayilanKategoriEkle(
           { ad: yeniAd.trim(), tur: yeniTur },
           token,
         );
+        setBilgiMesaji('Varsayılan kategori eklendi.');
       }
       setYeniAd('');
       setYeniTur('gider');
@@ -92,15 +97,38 @@ export function YonetimPaneli() {
     }
   }
 
-  async function kategoriSilIslem(kategoriId: number) {
+  async function kategoriArsivleIslem(kategoriId: number) {
     if (!token) return;
     setHata(null);
+    setBilgiMesaji(null);
     try {
-      await varsayilanKategoriSil(kategoriId, token);
+      const arsivlenen = await varsayilanKategoriArsivle(kategoriId, token);
+      if (duzenlenenId === kategoriId) {
+        setDuzenlenenId(null);
+        setYeniAd('');
+      }
+      setBilgiMesaji(
+        `"${arsivlenen.ad}" arşivlendi; geçmiş kullanıcı kayıtları korundu.`,
+      );
       await verileriYukle();
     } catch (err: unknown) {
       setHata(
-        err instanceof ApiHatasi ? err.message : 'Kategori silinemedi.',
+        err instanceof ApiHatasi ? err.message : 'Kategori arşivlenemedi.',
+      );
+    }
+  }
+
+  async function kategoriGeriYukleIslem(kategoriId: number) {
+    if (!token) return;
+    setHata(null);
+    setBilgiMesaji(null);
+    try {
+      const yuklenen = await varsayilanKategoriGeriYukle(kategoriId, token);
+      setBilgiMesaji(`"${yuklenen.ad}" arşivden geri yüklendi.`);
+      await verileriYukle();
+    } catch (err: unknown) {
+      setHata(
+        err instanceof ApiHatasi ? err.message : 'Kategori geri yüklenemedi.',
       );
     }
   }
@@ -115,6 +143,9 @@ export function YonetimPaneli() {
     return <Yukleniyor mesaj="Yönetim paneli yükleniyor…" />;
   }
 
+  const aktifKategoriler = kategoriler.filter((k) => !k.arsivlendiMi);
+  const arsivliKategoriler = kategoriler.filter((k) => k.arsivlendiMi);
+
   return (
     <div className="sayfa-izgarasi">
       <section className="kart">
@@ -122,9 +153,11 @@ export function YonetimPaneli() {
         <p className="bilgi">
           Gizlilik kuralı gereği yönetici yalnızca sistem geneli anonim sayıları
           ve varsayılan kategorileri görür; kişisel hesap, işlem veya bakiye
-          ayrıntıları görüntülenmez.
+          ayrıntıları görüntülenmez. Varsayılan kategoriler geçmiş kullanıcı
+          kayıtlarını korumak için kalıcı silinmez, arşivlenir.
         </p>
         <HataMesaji mesaj={hata} />
+        {bilgiMesaji && <p className="basari-kutusu">{bilgiMesaji}</p>}
         {ozet && (
           <dl className="durum-listesi">
             <div>
@@ -136,7 +169,7 @@ export function YonetimPaneli() {
               <dd>{ozet.standartKullaniciSayisi}</dd>
             </div>
             <div>
-              <dt>Varsayılan Kategori</dt>
+              <dt>Aktif Varsayılan Kategori</dt>
               <dd>{ozet.varsayilanKategoriSayisi}</dd>
             </div>
             <div>
@@ -190,14 +223,15 @@ export function YonetimPaneli() {
           )}
         </form>
 
-        {kategoriler.length === 0 ? (
-          <p className="bilgi">Henüz varsayılan kategori tanımlanmamış.</p>
+        <h3>Aktif Varsayılan Kategoriler ({aktifKategoriler.length})</h3>
+        {aktifKategoriler.length === 0 ? (
+          <p className="bilgi">Aktif varsayılan kategori bulunmuyor.</p>
         ) : (
           <ul className="liste-kutusu">
-            {kategoriler.map((kat) => (
+            {aktifKategoriler.map((kat) => (
               <li key={kat.id} className="liste-ogesi">
                 <span>
-                  <strong>{kat.ad}</strong> · {kat.tur}
+                  <strong>{kat.ad}</strong> · <span className="rozet">{kat.tur}</span>
                 </span>
                 <span className="eylem-grubu">
                   <button
@@ -210,11 +244,37 @@ export function YonetimPaneli() {
                   <button
                     type="button"
                     className="dugme-tehlike"
-                    onClick={() => void kategoriSilIslem(kat.id)}
+                    onClick={() => void kategoriArsivleIslem(kat.id)}
                   >
-                    Sil
+                    Arşive Al
                   </button>
                 </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h3 style={{ marginTop: '1.5rem' }}>
+          Arşivli Varsayılan Kategoriler ({arsivliKategoriler.length})
+        </h3>
+        {arsivliKategoriler.length === 0 ? (
+          <p className="bilgi">Arşivlenmiş varsayılan kategori yok.</p>
+        ) : (
+          <ul className="liste-kutusu">
+            {arsivliKategoriler.map((kat) => (
+              <li key={kat.id} className="liste-ogesi hesap-arsivli">
+                <span>
+                  <strong>{kat.ad}</strong> ·{' '}
+                  <span className="rozet">{kat.tur}</span>{' '}
+                  <span className="rozet rozet-uyari">Arşivli</span>
+                </span>
+                <button
+                  type="button"
+                  className="dugme-ana"
+                  onClick={() => void kategoriGeriYukleIslem(kat.id)}
+                >
+                  Geri Yükle
+                </button>
               </li>
             ))}
           </ul>

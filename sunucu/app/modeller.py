@@ -5,16 +5,43 @@ JSON sözleşmesinde otomatik olarak `camelCase` biçimine dönüştürülür. O
 standardı gereği yalnızca `Token` modeli `snake_case` alan adlarını korur.
 """
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+
+AZAMI_TUTAR_KURUS = 1_000_000_000_000  # 10 milyar TL üst sınırı (taşma koruması)
 
 RolTuru = Literal["kullanici", "yonetici"]
 HesapTuru = Literal["nakit", "banka", "kredi"]
 KategoriTuru = Literal["gelir", "gider"]
 IslemTuru = Literal["gelir", "gider", "kredi_odemesi", "kredi_faizi"]
 IslemKaynagi = Literal["elle", "csv", "tekrarlayan", "kredi_odeme", "kredi_faiz"]
+
+
+def ay_bicimini_dogrula(ay: str) -> str:
+    """`YYYY-AA` ay biçimini doğrular; geçersizse ValueError fırlatır."""
+    temiz = ay.strip()
+    if len(temiz) != 7 or temiz[4] != "-":
+        raise ValueError("Ay biçimi YYYY-AA olmalıdır")
+    yil_metin, ay_metin = temiz[:4], temiz[5:]
+    if not (yil_metin.isdigit() and ay_metin.isdigit()):
+        raise ValueError("Ay biçimi YYYY-AA olmalıdır")
+    yil_sayi = int(yil_metin)
+    ay_sayi = int(ay_metin)
+    if not (1900 <= yil_sayi <= 2100 and 1 <= ay_sayi <= 12):
+        raise ValueError("Ay değeri 01-12 arasında olmalıdır")
+    return temiz
+
+
+def tarih_bicimini_dogrula(tarih: str) -> str:
+    """`YYYY-MM-DD` ISO takvim tarihini doğrular."""
+    temiz = tarih.strip()
+    if len(temiz) != 10:
+        raise ValueError("Tarih biçimi YYYY-MM-DD olmalıdır")
+    date.fromisoformat(temiz)
+    return temiz
 
 
 def _bosluk_temizle_ve_dogrula(deger: str, alan_adi: str) -> str:
@@ -186,6 +213,8 @@ class VarsayilanKategoriCikti(KamelModel):
     id: int
     ad: str
     tur: KategoriTuru
+    arsivlendi_mi: bool = False
+    arsivlenme_zamani: str | None = None
     olusturma_zamani: str
 
 
@@ -283,9 +312,167 @@ class HesapIslemGecmisiCikti(KamelModel):
     hesap_id: int
     karsi_hesap_id: int | None
     kategori_id: int | None
+    kategori_adi: str | None = None
+    kategori_silindi_mi: bool = False
     tur: IslemTuru
     kaynak: IslemKaynagi
     tutar_kurus: int
     tarih: str
     aciklama: str
     olusturma_zamani: str
+
+
+class KategoriOlusturGirdi(KamelModel):
+    """Kullanıcıya özel kategori oluşturma girdi şeması."""
+
+    ad: str = Field(min_length=1, max_length=80)
+    tur: KategoriTuru
+
+    @field_validator("ad")
+    @classmethod
+    def ad_kontrol(cls, deger: str) -> str:
+        return _bosluk_temizle_ve_dogrula(deger, "Kategori adı")
+
+
+class KategoriGuncelleGirdi(KategoriOlusturGirdi):
+    """Kullanıcıya özel kategori güncelleme girdi şeması."""
+
+
+class KategoriCikti(KamelModel):
+    """Kullanıcı ve varsayılan kategori yanıt şeması."""
+
+    id: int
+    ad: str
+    tur: KategoriTuru
+    varsayilan_mi: bool
+    arsivlendi_mi: bool
+    arsivlenme_zamani: str | None
+    kalici_silme_zamani: str | None
+    olusturma_zamani: str
+
+
+class KategoriBagliButceOzeti(KamelModel):
+    """Arşivli veya aktif kategoriye bağlı bütçe özeti (salt-okunur)."""
+
+    id: int
+    ay: str
+    sinir_kurus: int
+
+
+class KategoriBagliTekrarlayanOzeti(KamelModel):
+    """Arşivli veya aktif kategoriye bağlı tekrarlayan işlem şablonu özeti."""
+
+    id: int
+    hesap_id: int
+    tutar_kurus: int
+    aciklama: str
+    sonraki_tarih: str
+    aktif_mi: bool
+
+
+class KategoriBagliKayitOzetiCikti(KamelModel):
+    """Kategoriye bağlı geçmiş işlem, bütçe ve tekrarlayan şablon özetleri."""
+
+    kategori: KategoriCikti
+    islem_sayisi: int
+    butceler: list[KategoriBagliButceOzeti]
+    tekrarlayanlar: list[KategoriBagliTekrarlayanOzeti]
+
+
+class ButceOlusturGirdi(KamelModel):
+    """Gider kategorisi için aylık bütçe oluşturma girdi şeması."""
+
+    kategori_id: int = Field(gt=0)
+    ay: str = Field(min_length=7, max_length=7)
+    sinir_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+
+    @field_validator("ay")
+    @classmethod
+    def ay_kontrol(cls, deger: str) -> str:
+        return ay_bicimini_dogrula(deger)
+
+
+class ButceGuncelleGirdi(KamelModel):
+    """Mevcut aylık bütçe sınırını güncelleme girdi şeması."""
+
+    sinir_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+
+
+class ButceCikti(KamelModel):
+    """Harcanan tutar ve doluluk yüzdesiyle aylık bütçe yanıt şeması."""
+
+    id: int
+    kategori_id: int
+    kategori_adi: str
+    kategori_arsivli_mi: bool
+    ay: str
+    sinir_kurus: int
+    harcanan_kurus: int
+    kalan_kurus: int
+    yuzde: int
+    olusturma_zamani: str
+
+
+class IslemOlusturGirdi(KamelModel):
+    """Yeni gelir/gider işlemi girdi şeması (tür seçilen kategoriden belirlenir)."""
+
+    hesap_id: int = Field(gt=0)
+    kategori_id: int = Field(gt=0)
+    tutar_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+    tarih: str = Field(min_length=10, max_length=10)
+    aciklama: str = Field(default="", max_length=255)
+
+    @field_validator("tarih")
+    @classmethod
+    def tarih_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+    @field_validator("aciklama")
+    @classmethod
+    def aciklama_temizle(cls, deger: str) -> str:
+        return deger.strip()
+
+
+class IslemGuncelleGirdi(IslemOlusturGirdi):
+    """Mevcut işlemi güncelleme girdi şeması."""
+
+
+class IslemCikti(KamelModel):
+    """İşlem yanıt şeması; silinmiş kategorilerde `Silinmiş kategori: [ad]` döner."""
+
+    id: int
+    hesap_id: int
+    hesap_adi: str
+    karsi_hesap_id: int | None
+    kategori_id: int | None
+    kategori_adi: str
+    kategori_silindi_mi: bool
+    kategori_arsivli_mi: bool
+    tur: IslemTuru
+    kaynak: IslemKaynagi
+    tutar_kurus: int
+    tarih: str
+    aciklama: str
+    eksi_bakiye_uyari: bool
+    olusturma_zamani: str
+
+
+class KategoriAylikToplamCikti(KamelModel):
+    """E3 SQL SUM/GROUP BY ile hesaplanan tek kategori aylık toplamı."""
+
+    kategori_id: int | None
+    kategori_adi: str
+    kategori_silindi_mi: bool
+    kategori_arsivli_mi: bool
+    tur: IslemTuru
+    toplam_kurus: int
+
+
+class AylikKategoriRaporCikti(KamelModel):
+    """E3 aylık gelir/gider ve kategori bazlı harcama raporu."""
+
+    ay: str
+    toplam_gelir_kurus: int
+    toplam_gider_kurus: int
+    net_kurus: int
+    kategoriler: list[KategoriAylikToplamCikti]

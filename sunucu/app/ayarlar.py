@@ -28,6 +28,7 @@ class Ayarlar(BaseSettings):
     govde_boyutu_limiti_bayt: int = 1_000_000
     hiz_siniri_max_deneme: int = 5
     hiz_siniri_pencere_saniye: int = 60
+    arsiv_temizlik_aralik_saniye: float = 300.0
 
     @field_validator("cors_origins", mode="before")
     @classmethod

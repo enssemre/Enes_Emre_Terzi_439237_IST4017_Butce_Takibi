@@ -9,7 +9,7 @@ from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.modeller import (
     HesapCikti,
@@ -25,6 +25,7 @@ from app.servisler.arsiv_servisi import (
     arsiv_zamanlari_hesapla,
     suresi_dolan_arsivleri_temizle,
 )
+from app.servisler.rapor_servisi import kategori_etiketi_coz
 
 HesapDurumFiltresi = Literal["aktif", "arsiv", "tumu"]
 
@@ -328,6 +329,7 @@ class HesapServisi:
         satirlar = (
             self.db.execute(
                 select(IslemDB)
+                .options(joinedload(IslemDB.kategori))
                 .where(
                     IslemDB.kullanici_id == self.kullanici_id,
                     or_(
@@ -340,7 +342,25 @@ class HesapServisi:
             .scalars()
             .all()
         )
-        return [
-            HesapIslemGecmisiCikti.model_validate(s, from_attributes=True)
-            for s in satirlar
-        ]
+        sonuc: list[HesapIslemGecmisiCikti] = []
+        for s in satirlar:
+            kategori_adi, silindi_mi, _ = kategori_etiketi_coz(
+                s.kategori_id, s.kategori, s.kategori_adi_anlik
+            )
+            sonuc.append(
+                HesapIslemGecmisiCikti(
+                    id=s.id,
+                    hesap_id=s.hesap_id,
+                    karsi_hesap_id=s.karsi_hesap_id,
+                    kategori_id=s.kategori_id,
+                    kategori_adi=kategori_adi,
+                    kategori_silindi_mi=silindi_mi,
+                    tur=s.tur,  # type: ignore[arg-type]
+                    kaynak=s.kaynak,  # type: ignore[arg-type]
+                    tutar_kurus=s.tutar_kurus,
+                    tarih=s.tarih,
+                    aciklama=s.aciklama,
+                    olusturma_zamani=s.olusturma_zamani,
+                )
+            )
+        return sonuc
