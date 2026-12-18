@@ -9,13 +9,28 @@ from app.modeller import (
     KategoriAylikToplamCikti,
     ay_bicimini_dogrula,
 )
-from app.orm_modeller import IslemDB, KategoriDB
+from app.orm_modeller import HesapDB, IslemDB, KategoriDB
+
+
+def hesap_etiketi_coz(
+    hesap_id: int | None,
+    hesap: HesapDB | None,
+    hesap_adi_anlik: str | None,
+) -> str:
+    """İşlem veya geçmiş satırı için hesap adını (silinmişse anlık adıyla) çözer."""
+    if hesap is not None:
+        return hesap.ad
+    anlik = (hesap_adi_anlik or "").strip()
+    if hesap_id is None and anlik:
+        return f"Silinmiş hesap: {anlik}"
+    return "Silinmiş hesap"
 
 
 def kategori_etiketi_coz(
     kategori_id: int | None,
     kategori: KategoriDB | None,
     kategori_adi_anlik: str | None,
+    islem_turu: str | None = None,
 ) -> tuple[str, bool, bool]:
     """İşlem veya rapor satırı için kategori adı, silinme ve arşiv durumunu çözer."""
     if kategori is not None:
@@ -24,6 +39,10 @@ def kategori_etiketi_coz(
     if kategori_id is None and anlik:
         return f"Silinmiş kategori: {anlik}", True, False
     if kategori_id is None:
+        if islem_turu == "kredi_faizi":
+            return "Kredi Faizi", False, False
+        if islem_turu == "kredi_odemesi":
+            return "Kredi Ödemesi", False, False
         return "Kategori yok", False, False
     return "Silinmiş kategori", True, False
 

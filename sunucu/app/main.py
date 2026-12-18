@@ -16,6 +16,7 @@ from app.rotalar import (
     hesaplar,
     islemler,
     kategoriler,
+    kredi_ekstreleri,
     profil,
     raporlar,
     yonetim,
@@ -53,7 +54,7 @@ async def yasam_dongusu(uygulama: FastAPI):
 
 app = FastAPI(
     title="IST4017 Proje 5 — Kişisel Bütçe Takibi API",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=yasam_dongusu,
 )
 
@@ -74,7 +75,7 @@ def kok_rota() -> SaglikCikti:
     return SaglikCikti(
         durum="hazir",
         uygulama="IST4017 Kişisel Bütçe Takibi API",
-        surum="0.4.0",
+        surum="0.5.0",
         mesaj="Kişisel Bütçe Takibi API çalışıyor",
     )
 
@@ -82,6 +83,7 @@ def kok_rota() -> SaglikCikti:
 app.include_router(auth.router)
 app.include_router(profil.router)
 app.include_router(hesaplar.router)
+app.include_router(kredi_ekstreleri.router)
 app.include_router(kategoriler.router)
 app.include_router(butceler.router)
 app.include_router(islemler.router)

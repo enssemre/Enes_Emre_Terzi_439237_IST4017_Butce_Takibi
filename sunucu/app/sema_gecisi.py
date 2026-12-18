@@ -24,9 +24,15 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
             ham_baglanti.rollback()
 
         imlec.execute("PRAGMA table_info(islemler)")
-        sutunlar = {satir[1] for satir in imlec.fetchall()}
+        tablo_bilgisi = imlec.fetchall()
+        sutunlar = {satir[1] for satir in tablo_bilgisi}
         if not sutunlar:
             return {"gecis_uygulandi": False, "guncellenen_islem": 0}
+
+        hesap_id_nullable = any(
+            satir[1] == "hesap_id" and int(satir[3]) == 0
+            for satir in tablo_bilgisi
+        )
 
         imlec.execute("PRAGMA foreign_key_list(islemler)")
         fk_satirlari = imlec.fetchall()
@@ -36,9 +42,69 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
             and str(satir[6]).upper() == "SET NULL"
             for satir in fk_satirlari
         )
+        hesap_fk_set_null = any(
+            satir[2] == "hesaplar"
+            and satir[3] == "hesap_id"
+            and str(satir[6]).upper() == "SET NULL"
+            for satir in fk_satirlari
+        )
 
-        if "kategori_adi_anlik" in sutunlar and kategori_fk_set_null:
+        imlec.execute("PRAGMA index_list(islemler)")
+        indeksler = {satir[1] for satir in imlec.fetchall()}
+        faiz_indeksi_var = "ux_islemler_kredi_faiz_ekstre" in indeksler
+        kredi_ekstre_sutunu_var = "kredi_ekstre_id" in sutunlar
+        hesap_adi_anlik_var = "hesap_adi_anlik" in sutunlar
+
+        if (
+            "kategori_adi_anlik" in sutunlar
+            and kategori_fk_set_null
+            and hesap_adi_anlik_var
+            and hesap_id_nullable
+            and hesap_fk_set_null
+            and kredi_ekstre_sutunu_var
+            and faiz_indeksi_var
+        ):
             return {"gecis_uygulandi": False, "guncellenen_islem": 0}
+
+        # Yalnızca ekstre sütunu/indeksi eksikse artımlı geçiş uygulanır.
+        if (
+            "kategori_adi_anlik" in sutunlar
+            and kategori_fk_set_null
+            and hesap_adi_anlik_var
+            and hesap_id_nullable
+            and hesap_fk_set_null
+        ):
+            ham_baglanti.isolation_level = None
+            imlec.execute("BEGIN IMMEDIATE")
+            try:
+                if not kredi_ekstre_sutunu_var:
+                    imlec.execute(
+                        """
+                        ALTER TABLE islemler
+                        ADD COLUMN kredi_ekstre_id INTEGER
+                        REFERENCES kredi_ekstreleri (id) ON DELETE SET NULL
+                        """
+                    )
+                if not faiz_indeksi_var:
+                    imlec.execute(
+                        """
+                        CREATE UNIQUE INDEX IF NOT EXISTS ux_islemler_kredi_faiz_ekstre
+                        ON islemler (kredi_ekstre_id)
+                        WHERE tur = 'kredi_faizi' AND kredi_ekstre_id IS NOT NULL
+                        """
+                    )
+                imlec.execute("PRAGMA foreign_key_check")
+                bozuk_fk = imlec.fetchall()
+                if bozuk_fk:
+                    raise RuntimeError(
+                        f"Aşama 5 şema geçişi sonrası FK tutarsızlığı: {bozuk_fk}"
+                    )
+                imlec.execute("COMMIT")
+            except Exception:
+                if ham_baglanti.in_transaction:
+                    imlec.execute("ROLLBACK")
+                raise
+            return {"gecis_uygulandi": True, "guncellenen_islem": 0}
 
         # PRAGMA foreign_keys = OFF mutlaka transaction başlamadan önce uygulanmalıdır.
         ham_baglanti.isolation_level = None
@@ -50,7 +116,8 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                 CREATE TABLE islemler_gecis (
                     id INTEGER NOT NULL PRIMARY KEY,
                     kullanici_id INTEGER NOT NULL,
-                    hesap_id INTEGER NOT NULL,
+                    hesap_id INTEGER,
+                    hesap_adi_anlik VARCHAR(100),
                     karsi_hesap_id INTEGER,
                     kategori_id INTEGER,
                     kategori_adi_anlik VARCHAR(80),
@@ -63,13 +130,15 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                     eksi_bakiye_uyari BOOLEAN NOT NULL,
                     tekrarlayan_islem_id INTEGER,
                     tekrar_donemi VARCHAR(10),
+                    kredi_ekstre_id INTEGER,
                     olusturma_zamani VARCHAR(40) NOT NULL,
                     CONSTRAINT ck_islemler_tutar_pozitif CHECK (tutar_kurus > 0),
                     FOREIGN KEY(kullanici_id) REFERENCES kullanicilar (id) ON DELETE CASCADE,
-                    FOREIGN KEY(hesap_id) REFERENCES hesaplar (id) ON DELETE CASCADE,
+                    FOREIGN KEY(hesap_id) REFERENCES hesaplar (id) ON DELETE SET NULL,
                     FOREIGN KEY(karsi_hesap_id) REFERENCES hesaplar (id) ON DELETE SET NULL,
                     FOREIGN KEY(kategori_id) REFERENCES kategoriler (id) ON DELETE SET NULL,
-                    FOREIGN KEY(tekrarlayan_islem_id) REFERENCES tekrarlayan_islemler (id) ON DELETE SET NULL
+                    FOREIGN KEY(tekrarlayan_islem_id) REFERENCES tekrarlayan_islemler (id) ON DELETE SET NULL,
+                    FOREIGN KEY(kredi_ekstre_id) REFERENCES kredi_ekstreleri (id) ON DELETE SET NULL
                 )
                 """
             )
@@ -79,12 +148,21 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                 if "kategori_adi_anlik" in sutunlar
                 else "k.ad"
             )
+            hesap_anlik_ifade = (
+                "COALESCE(i.hesap_adi_anlik, h.ad)"
+                if hesap_adi_anlik_var
+                else "h.ad"
+            )
+            ekstre_ifade = (
+                "i.kredi_ekstre_id" if kredi_ekstre_sutunu_var else "NULL"
+            )
             imlec.execute(
                 f"""
                 INSERT INTO islemler_gecis (
                     id,
                     kullanici_id,
                     hesap_id,
+                    hesap_adi_anlik,
                     karsi_hesap_id,
                     kategori_id,
                     kategori_adi_anlik,
@@ -97,12 +175,14 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                     eksi_bakiye_uyari,
                     tekrarlayan_islem_id,
                     tekrar_donemi,
+                    kredi_ekstre_id,
                     olusturma_zamani
                 )
                 SELECT
                     i.id,
                     i.kullanici_id,
                     i.hesap_id,
+                    {hesap_anlik_ifade},
                     i.karsi_hesap_id,
                     i.kategori_id,
                     {anlik_ifade},
@@ -115,9 +195,11 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                     i.eksi_bakiye_uyari,
                     i.tekrarlayan_islem_id,
                     i.tekrar_donemi,
+                    {ekstre_ifade},
                     i.olusturma_zamani
                 FROM islemler AS i
                 LEFT JOIN kategoriler AS k ON k.id = i.kategori_id
+                LEFT JOIN hesaplar AS h ON h.id = i.hesap_id
                 """
             )
             tasinan_satir = imlec.rowcount if imlec.rowcount is not None else 0
@@ -129,6 +211,13 @@ def sqlite_semasini_guncelle(engine_nesnesi: Engine) -> dict[str, int | bool]:
                 CREATE UNIQUE INDEX IF NOT EXISTS ux_islemler_tekrarlayan_donem
                 ON islemler (tekrarlayan_islem_id, tekrar_donemi)
                 WHERE tekrarlayan_islem_id IS NOT NULL
+                """
+            )
+            imlec.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_islemler_kredi_faiz_ekstre
+                ON islemler (kredi_ekstre_id)
+                WHERE tur = 'kredi_faizi' AND kredi_ekstre_id IS NOT NULL
                 """
             )
 

@@ -2,7 +2,7 @@
 
 Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
 
-> **Mevcut Durum:** **Aşama 4 (Kategoriler, Arşiv/Geri Yükleme ve Arka Plan Temizliği, Gider Odaklı Aylık Bütçeler, E3 SQL Raporu, Filtreli/Sayfalı İşlemler ve Türkçe Ondalık Kuruş Dönüşümü)** tamamlanmıştır. Kredi kartı ekstresi/ödeme/faiz akışı ve diğer modüller sıradaki aşamalarda eklenecektir.
+> **Mevcut Durum:** **Aşama 5 (Kredi Kartı Ekstre, Nakit/Banka Ödeme ve Tek Seferlik Dönem Faiz Devri)** tamamlanmıştır. Gelişmiş özet pano/grafikler, CSV, tekrarlayan işlemler, güvenlik sertleştirme ve Docker/CI sıradaki aşamalarda eklenecektir.
 
 ## Teknoloji Yığını
 
@@ -89,6 +89,7 @@ npm run dev
 - `DELETE /profil` — *(E1 uygulama yorumu)* PDF E1’deki “hesap silinince tüm verinin silinmesi” maddesinin kesin PDF gerekliliği değil, raporda açıklanacak **uygulama yorumu** olarak kullanıcı profilinin ve bağlı tüm verilerin anında kalıcı silinmesi (finans hesabı/kategori silmedeki 30 günlük arşiv politikasından ayrıdır)
 - `GET/POST/PUT/DELETE /yonetim/kategoriler`, `POST /yonetim/kategoriler/{kategori_id}/geri-yukle`, `GET /yonetim/ozet` — Yalnız `yonetici` rolü; varsayılan kategorileri güvenli arşivleme/geri yükleme (`DELETE` arşivler) ve kişisel veri içermeyen anonim özetler
 - `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `POST /hesaplar/toplu-arsivle`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `POST /hesaplar/{hesap_id}/geri-yukle`, `GET /hesaplar/{hesap_id}/islemler` — Nakit/banka/kredi CRUD, sunucu bakiye ve eksi bakiye hesabı, tekli/toplu 30 gün arşivleme, geçmiş görüntüleme ve geri yükleme
+- `GET/POST /kredi-ekstreleri`, `GET/PUT /kredi-ekstreleri/{ekstre_id}`, `POST /kredi-ekstreleri/{ekstre_id}/odeme`, `POST /kredi-ekstreleri/{ekstre_id}/faiz-uygula` — Elle dönem ekstresi girişi, nakit/banka kaynağından asgari/tam/özel ödeme (yetersiz bakiye engeli, asgari altı uyarısı, tek transaction), sonraki dönemin ilk gününe yalnızca önceki ekstrenin oranıyla devir faizi (`"Kredi Faizi"` ayrı kalem, mükerrer faiz engeli)
 - `GET/POST /kategoriler`, `PUT/DELETE /kategoriler/{kategori_id}`, `POST /kategoriler/{kategori_id}/geri-yukle` — Kişisel kategori CRUD, 30 günlük arşiv/geri yükleme; süre dolduğunda arka plan görevinde (`lifespan`) bütçe/tekrarlayan şablonların silinip tamamlanmış işlemlerin `Silinmiş kategori: [kategori adı]` anlık görüntüsüyle korunması
 - `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` — Gider odaklı aylık bütçeler, `(kullanici_id, kategori_id, ay)` bileşik tekillik kısıtı (`409`)
 - `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` — Filtreli ve sayfalı (`X-Toplam-Kayit`) gelir/gider işlemleri, Türkçe ondalık tutar girişi (`12,50`) -> kuruş dönüşümü
@@ -106,7 +107,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler (Aşama 4 Sonrası)
+## Bilinen Eksikler (Aşama 5 Sonrası)
 
-- Kredi kartı ekstresi/ödeme/faiz akışı, gelişmiş özet pano/raporlar, CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 5–9 arasında eklenecektir.
+- Genel Bakış panosu ve bütçe kullanım çubuğu görselleştirmesi, CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 6–9 arasında eklenecektir.
 - Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.

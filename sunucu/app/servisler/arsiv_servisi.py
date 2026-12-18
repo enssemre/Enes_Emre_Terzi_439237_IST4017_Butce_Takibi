@@ -47,7 +47,43 @@ def suresi_dolan_arsivleri_temizle(
         hesap_stmt = hesap_stmt.where(HesapDB.kullanici_id == kullanici_id)
 
     silinecek_hesaplar = db.execute(hesap_stmt).scalars().all()
+    silinecek_hesap_idleri = {h.id for h in silinecek_hesaplar}
     for hesap in silinecek_hesaplar:
+        # Nakit/banka ödeme hesabı kalıcı silinirken, hâlâ aktif/yaşayan bir kredi
+        # kartına yaptığı kredi ödemeleri silinmez; borç indirimi ve ekstre
+        # tutarlılığı korunur (`hesap_id = None`, `hesap_adi_anlik` korunur).
+        hesap_islemleri = (
+            db.execute(select(IslemDB).where(IslemDB.hesap_id == hesap.id))
+            .scalars()
+            .all()
+        )
+        for islem in hesap_islemleri:
+            kredi_odemesi_korunmali = (
+                islem.tur == "kredi_odemesi"
+                and islem.karsi_hesap_id is not None
+                and islem.karsi_hesap_id not in silinecek_hesap_idleri
+            )
+            if kredi_odemesi_korunmali:
+                islem.hesap_adi_anlik = hesap.ad
+                islem.hesap_id = None
+            else:
+                db.delete(islem)
+
+        if hesap.tur == "kredi":
+            yetim_odemeler = (
+                db.execute(
+                    select(IslemDB).where(
+                        IslemDB.karsi_hesap_id == hesap.id,
+                        IslemDB.hesap_id.is_(None),
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for yetim in yetim_odemeler:
+                db.delete(yetim)
+
+        db.flush()
         db.delete(hesap)
 
     # Yalnızca kişisel kategoriler (kullanici_id IS NOT NULL) otomatik temizlenir;

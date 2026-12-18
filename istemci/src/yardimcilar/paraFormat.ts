@@ -1,25 +1,65 @@
 export const AZAMI_TUTAR_KURUS = 1_000_000_000_000n;
+export const AZAMI_FAIZ_ORANI_BP = 10_000n;
+
+function ondalikMetniOlcekle(
+  metin: string,
+  enKucuk: bigint,
+  enBuyuk: bigint,
+): number | null {
+  const temiz = metin.trim();
+  if (!/^\d+(,\d{1,2})?$/.test(temiz)) {
+    return null;
+  }
+  const [tamParca, ondalikParca = ''] = temiz.split(',');
+  try {
+    const deger =
+      BigInt(tamParca) * 100n + BigInt((ondalikParca + '00').slice(0, 2));
+    if (deger < enKucuk || deger > enBuyuk) {
+      return null;
+    }
+    return Number(deger);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Türkçe ondalık tutar girişini ("12,50") pozitif kuruş tamsayısına çevirir.
  * Geçersiz biçimlerde, sıfır/negatif değerlerde ve taşma sınırının üstünde `null` döner.
  */
 export function kurusaCevir(metin: string): number | null {
-  const temiz = metin.trim();
-  if (!/^\d+(,\d{1,2})?$/.test(temiz)) {
-    return null;
-  }
-  const [tlParca, kurusParca = ''] = temiz.split(',');
-  try {
-    const kurusBig =
-      BigInt(tlParca) * 100n + BigInt((kurusParca + '00').slice(0, 2));
-    if (kurusBig <= 0n || kurusBig > AZAMI_TUTAR_KURUS) {
-      return null;
-    }
-    return Number(kurusBig);
-  } catch {
-    return null;
-  }
+  return ondalikMetniOlcekle(metin, 1n, AZAMI_TUTAR_KURUS);
+}
+
+/**
+ * Ekstre veya asgari ödeme gibi sıfır da olabilen alanları kuruşa çevirir.
+ */
+export function sifirVeyaPozitifKurusaCevir(metin: string): number | null {
+  return ondalikMetniOlcekle(metin, 0n, AZAMI_TUTAR_KURUS);
+}
+
+/**
+ * Türkçe yüzde girişini ("3,00" veya "3,75") baz puana (300 / 375 bp) çevirir.
+ */
+export function faizOraniBpCevir(metin: string): number | null {
+  return ondalikMetniOlcekle(metin, 0n, AZAMI_FAIZ_ORANI_BP);
+}
+
+/**
+ * Baz puan cinsinden faiz oranını "%3,00" biçiminde gösterir.
+ */
+export function bpYuzdeBicimle(bp: number): string {
+  return `%${bpGirdiMetnineCevir(bp)}`;
+}
+
+/**
+ * Baz puanı form girişi için "3,00" biçimine çevirir.
+ */
+export function bpGirdiMetnineCevir(bp: number): string {
+  const mutlak = Math.max(0, Math.trunc(bp));
+  const ondalik = mutlak % 100;
+  const tam = (mutlak - ondalik) / 100;
+  return `${tam},${String(ondalik).padStart(2, '0')}`;
 }
 
 /**

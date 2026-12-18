@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–3 tamamlandı; Aşama 4 başlamadan önce kod incelemesinde belirlenen kategori arşiv/silme davranışı aşağıdaki onaylı kararlarla güncellendi. Uygulama bu kararlara göre Aşama 4’te yapılacak.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–5 tamamlandı; Aşama 4 kategori arşivi kararları ile Aşama 5 kredi kartı ekstre, ödeme ve faiz devri ayrıntıları işlendi.
 
 ## 1. Proje özeti
 
@@ -149,7 +149,7 @@ Teslim paketi: GitHub deposu, kurulum/test ve her rol için demo hesabı içeren
 
 ### Kodlama sırasında kullanılacak varsayılanlar
 
-- Aylık faiz kullanıcıdan yüzde biçiminde (ör. `%3,00`) alınır; sonraki dönem ekstresi girilince önceki devreden tutara bir kez uygulanır; sonuç kuruşa en yakın tam sayıya yuvarlanır. Tekrar hesaplama aynı döneme ikinci faiz kaydı eklemez.
+- Aylık faiz kullanıcıdan yüzde biçiminde (ör. `%3,00`) alınır; dönem devredince (`POST /kredi-ekstreleri/{id}/faiz-uygula` veya sonraki dönem açılışı) yalnızca önceki ekstrede tanımlı oran üzerinden ödenmemiş kalan borca (güncel kart borcuyla sınırlı) bir kez uygulanır (`%0` ise faiz oluşmaz), sonraki dönemin ilk günü (`YYYY-AA-01`) tarihli `"Kredi Faizi"` hareketi yazılır ve sonuç kuruşa en yakın tam sayıya (`ROUND_HALF_UP`) yuvarlanır. Faiz uygulanmış ekstrenin borç/asgari/faiz oranı sonradan değiştirilemez ve bu eski ekstreye yeni ödeme alınamaz; ekstre borcu güncel kart borcunu aşamaz, daha yeni dönem varken geçmiş döneme ekstre eklenemez ve tekrar hesaplama aynı döneme ikinci faiz kaydı eklemez (`ux_islemler_kredi_faiz_ekstre`). Özel ödeme tutarı kalan ekstre borcunu ve güncel kart borcunu aşamaz; ödeme kaydı, ekstre güncellemesi ve bakiye kontrolü tek veritabanı transaction'ında yürütülür. Ödeme kaynağı olan nakit/banka hesabı 30 günlük arşiv sonunda kalıcı silindiğinde kredi ödemesi kaydı `hesap_id=None` ve `hesap_adi_anlik` ile korunarak kart borcu/ekstre tutarlılığı bozulmaz.
 - CSV içe aktarmada kullanıcı sütunları eşleştirir; satırlar aktarılabilir/şüpheli tekrar/hatalı olarak önizlenir. Kullanıcının seçtiği geçerli satırlar tek transaction’da yazılır; herhangi bir yazma hatasında tüm seçili aktarım geri alınır.
 - Tekrarlayan işlem vadesi geldiğinde önce kullanıcıya bildirim gösterilir; işlem yalnız kullanıcı onaylayınca oluşturulur. Seçilen hesap/ödeme kaynağı sonradan düzenlenebilir.
 - Nakit/banka giderleri hesap bakiyesini aşarsa eksi bakiye oluşabilir ve bu tutar borç olarak gösterilir.

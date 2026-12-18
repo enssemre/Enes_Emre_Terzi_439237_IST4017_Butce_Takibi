@@ -12,12 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic.alias_generators import to_camel
 
 AZAMI_TUTAR_KURUS = 1_000_000_000_000  # 10 milyar TL üst sınırı (taşma koruması)
+AZAMI_FAIZ_ORANI_BP = 10_000  # %100,00 aylık faiz oranı üst sınırı (baz puan)
 
 RolTuru = Literal["kullanici", "yonetici"]
 HesapTuru = Literal["nakit", "banka", "kredi"]
 KategoriTuru = Literal["gelir", "gider"]
 IslemTuru = Literal["gelir", "gider", "kredi_odemesi", "kredi_faizi"]
 IslemKaynagi = Literal["elle", "csv", "tekrarlayan", "kredi_odeme", "kredi_faiz"]
+OdemeTipi = Literal["asgari", "tam", "ozel"]
 
 
 def ay_bicimini_dogrula(ay: str) -> str:
@@ -309,7 +311,8 @@ class HesapIslemGecmisiCikti(KamelModel):
     """Bir hesabın geçmiş işlem hareketi (arşivdeki hesaplar için salt-okunur görünüm)."""
 
     id: int
-    hesap_id: int
+    hesap_id: int | None
+    hesap_adi: str | None = None
     karsi_hesap_id: int | None
     kategori_id: int | None
     kategori_adi: str | None = None
@@ -441,7 +444,7 @@ class IslemCikti(KamelModel):
     """İşlem yanıt şeması; silinmiş kategorilerde `Silinmiş kategori: [ad]` döner."""
 
     id: int
-    hesap_id: int
+    hesap_id: int | None
     hesap_adi: str
     karsi_hesap_id: int | None
     kategori_id: int | None
@@ -454,6 +457,8 @@ class IslemCikti(KamelModel):
     tarih: str
     aciklama: str
     eksi_bakiye_uyari: bool
+    asgari_alti_uyari: bool = False
+    kredi_ekstre_id: int | None = None
     olusturma_zamani: str
 
 
@@ -476,3 +481,131 @@ class AylikKategoriRaporCikti(KamelModel):
     toplam_gider_kurus: int
     net_kurus: int
     kategoriler: list[KategoriAylikToplamCikti]
+
+
+class KrediEkstreOlusturGirdi(KamelModel):
+    """Kullanıcının kredi kartı dönem ekstresini elle girmesi için girdi şeması."""
+
+    kredi_hesap_id: int = Field(gt=0)
+    donem: str = Field(min_length=7, max_length=7)
+    ekstre_borcu_kurus: int = Field(ge=0, le=AZAMI_TUTAR_KURUS)
+    asgari_odeme_kurus: int = Field(ge=0, le=AZAMI_TUTAR_KURUS)
+    son_odeme_tarihi: str = Field(min_length=10, max_length=10)
+    aylik_faiz_orani_bp: int = Field(default=0, ge=0, le=AZAMI_FAIZ_ORANI_BP)
+
+    @field_validator("donem")
+    @classmethod
+    def donem_kontrol(cls, deger: str) -> str:
+        return ay_bicimini_dogrula(deger)
+
+    @field_validator("son_odeme_tarihi")
+    @classmethod
+    def son_odeme_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+    @model_validator(mode="after")
+    def asgari_borc_tutari_kontrol(self) -> "KrediEkstreOlusturGirdi":
+        if self.asgari_odeme_kurus > self.ekstre_borcu_kurus:
+            raise ValueError("Asgari ödeme tutarı ekstre borcundan büyük olamaz")
+        return self
+
+
+class KrediEkstreGuncelleGirdi(KamelModel):
+    """Kredi kartı ekstresini güncelleme girdi şeması."""
+
+    ekstre_borcu_kurus: int = Field(ge=0, le=AZAMI_TUTAR_KURUS)
+    asgari_odeme_kurus: int = Field(ge=0, le=AZAMI_TUTAR_KURUS)
+    son_odeme_tarihi: str = Field(min_length=10, max_length=10)
+    aylik_faiz_orani_bp: int = Field(default=0, ge=0, le=AZAMI_FAIZ_ORANI_BP)
+
+    @field_validator("son_odeme_tarihi")
+    @classmethod
+    def son_odeme_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+    @model_validator(mode="after")
+    def asgari_borc_tutari_kontrol(self) -> "KrediEkstreGuncelleGirdi":
+        if self.asgari_odeme_kurus > self.ekstre_borcu_kurus:
+            raise ValueError("Asgari ödeme tutarı ekstre borcundan büyük olamaz")
+        return self
+
+
+class KrediEkstreCikti(KamelModel):
+    """Kredi kartı ekstresi, ödeme durumu, limit ve devir faizi özeti."""
+
+    id: int
+    kredi_hesap_id: int
+    kredi_hesap_adi: str
+    donem: str
+    ekstre_borcu_kurus: int
+    asgari_odeme_kurus: int
+    son_odeme_tarihi: str
+    aylik_faiz_orani_bp: int
+    odenen_kurus: int
+    kalan_ekstre_borcu_kurus: int
+    kalan_asgari_odeme_kurus: int
+    devreden_borc_kurus: int
+    uygulanan_faiz_kurus: int
+    faiz_uygulandi_mi: bool
+    guncel_kart_borcu_kurus: int
+    kredi_limiti_kurus: int | None
+    kredi_kullanim_yuzdesi: int | None
+    asgari_tamamlandi_mi: bool
+    tamamen_odendi_mi: bool
+    asgari_alti_uyari: bool
+    olusturma_zamani: str
+
+
+class KrediEkstreDetayCikti(KamelModel):
+    """Kredi kartı ekstresi ve bu ekstreye bağlı ödeme/faiz hareketleri."""
+
+    ekstre: KrediEkstreCikti
+    hareketler: list[IslemCikti]
+
+
+class KrediOdemeGirdi(KamelModel):
+    """Kredi kartı ekstresine nakit/banka hesabından ödeme yapma girdi şeması."""
+
+    odeme_hesap_id: int = Field(gt=0)
+    odeme_tipi: OdemeTipi
+    tutar_kurus: int | None = Field(default=None, gt=0, le=AZAMI_TUTAR_KURUS)
+    tarih: str = Field(min_length=10, max_length=10)
+    aciklama: str = Field(default="", max_length=255)
+
+    @field_validator("tarih")
+    @classmethod
+    def tarih_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+    @field_validator("aciklama")
+    @classmethod
+    def aciklama_temizle(cls, deger: str) -> str:
+        return deger.strip()
+
+    @model_validator(mode="after")
+    def ozel_tutar_kontrol(self) -> "KrediOdemeGirdi":
+        if self.odeme_tipi == "ozel" and self.tutar_kurus is None:
+            raise ValueError("Özel ödeme seçildiğinde tutar girilmelidir")
+        return self
+
+
+class KrediOdemeCikti(KamelModel):
+    """Kredi kartı ödeme sonucu (asgari altı uyarısı ve güncel bakiyelerle)."""
+
+    ekstre: KrediEkstreCikti
+    islem: IslemCikti
+    odenen_tutar_kurus: int
+    asgari_alti_uyari: bool
+    uyari_mesaji: str | None = None
+    odeme_hesap_guncel_bakiye_kurus: int
+    kredi_kart_guncel_borc_kurus: int
+
+
+class KrediFaizDevirCikti(KamelModel):
+    """Dönem kalan borcunun sonraki döneme faizle devir sonucu."""
+
+    ekstre: KrediEkstreCikti
+    faiz_islemi: IslemCikti | None = None
+    uygulanan_faiz_kurus: int
+    devreden_borc_kurus: int
+    mesaj: str

@@ -108,7 +108,8 @@ export interface TopluArsivleYaniti {
 
 export interface HesapIslemGecmisi {
   readonly id: number;
-  readonly hesapId: number;
+  readonly hesapId: number | null;
+  hesapAdi?: string | null;
   readonly karsiHesapId: number | null;
   readonly kategoriId: number | null;
   kategoriAdi?: string | null;
@@ -188,7 +189,7 @@ export type IslemTuru = 'gelir' | 'gider' | 'kredi_odemesi' | 'kredi_faizi';
 
 export interface Islem {
   readonly id: number;
-  readonly hesapId: number;
+  readonly hesapId: number | null;
   hesapAdi: string;
   readonly karsiHesapId: number | null;
   readonly kategoriId: number | null;
@@ -201,6 +202,8 @@ export interface Islem {
   tarih: string;
   aciklama: string;
   eksiBakiyeUyari: boolean;
+  asgariAltiUyari?: boolean;
+  krediEkstreId?: number | null;
   olusturmaZamani: string;
 }
 
@@ -255,6 +258,79 @@ export interface AylikKategoriRaporu {
   toplamGiderKurus: number;
   netKurus: number;
   kategoriler: KategoriAylikToplam[];
+}
+
+export type OdemeTipi = 'asgari' | 'tam' | 'ozel';
+
+export interface KrediEkstre {
+  readonly id: number;
+  readonly krediHesapId: number;
+  krediHesapAdi: string;
+  donem: string;
+  ekstreBorcuKurus: number;
+  asgariOdemeKurus: number;
+  sonOdemeTarihi: string;
+  aylikFaizOraniBp: number;
+  odenenKurus: number;
+  kalanEkstreBorcuKurus: number;
+  kalanAsgariOdemeKurus: number;
+  devredenBorcKurus: number;
+  uygulananFaizKurus: number;
+  faizUygulandiMi: boolean;
+  guncelKartBorcuKurus: number;
+  krediLimitiKurus: number | null;
+  krediKullanimYuzdesi: number | null;
+  asgariTamamlandiMi: boolean;
+  tamamenOdendiMi: boolean;
+  asgariAltiUyari: boolean;
+  olusturmaZamani: string;
+}
+
+export interface KrediEkstreDetay {
+  ekstre: KrediEkstre;
+  hareketler: Islem[];
+}
+
+export interface KrediEkstreOlusturGirdi {
+  krediHesapId: number;
+  donem: string;
+  ekstreBorcuKurus: number;
+  asgariOdemeKurus: number;
+  sonOdemeTarihi: string;
+  aylikFaizOraniBp: number;
+}
+
+export interface KrediEkstreGuncelleGirdi {
+  ekstreBorcuKurus: number;
+  asgariOdemeKurus: number;
+  sonOdemeTarihi: string;
+  aylikFaizOraniBp: number;
+}
+
+export interface KrediOdemeGirdi {
+  odemeHesapId: number;
+  odemeTipi: OdemeTipi;
+  tutarKurus?: number | null;
+  tarih: string;
+  aciklama: string;
+}
+
+export interface KrediOdemeYaniti {
+  ekstre: KrediEkstre;
+  islem: Islem;
+  odenenTutarKurus: number;
+  asgariAltiUyari: boolean;
+  uyariMesaji: string | null;
+  odemeHesapGuncelBakiyeKurus: number;
+  krediKartGuncelBorcKurus: number;
+}
+
+export interface KrediFaizDevirYaniti {
+  ekstre: KrediEkstre;
+  faizIslemi: Islem | null;
+  uygulananFaizKurus: number;
+  devredenBorcKurus: number;
+  mesaj: string;
 }
 
 export interface SaglikDurumu {

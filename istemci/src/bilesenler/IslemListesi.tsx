@@ -37,6 +37,9 @@ export function IslemListesi({ islemler, onSil }: IslemListesiProps) {
               {islem.eksiBakiyeUyari && (
                 <span className="rozet rozet-tehlike">Eksi Bakiye</span>
               )}
+              {islem.asgariAltiUyari && (
+                <span className="rozet rozet-uyari">Asgari Altı Ödeme</span>
+              )}
             </div>
             <div className="bilgi">
               {islem.hesapAdi} — {islem.aciklama || 'Açıklama yok'}

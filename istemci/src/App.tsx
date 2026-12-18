@@ -11,6 +11,7 @@ import { IlkKurulumSayfasi } from './sayfalar/IlkKurulumSayfasi.tsx';
 import { IslemFormuSayfasi } from './sayfalar/IslemFormuSayfasi.tsx';
 import { IslemlerSayfasi } from './sayfalar/IslemlerSayfasi.tsx';
 import { KategorilerSayfasi } from './sayfalar/KategorilerSayfasi.tsx';
+import { KrediKartlariSayfasi } from './sayfalar/KrediKartlariSayfasi.tsx';
 import { KayitSayfasi } from './sayfalar/KayitSayfasi.tsx';
 import { ProfilSayfasi } from './sayfalar/ProfilSayfasi.tsx';
 import { YonetimPaneli } from './sayfalar/YonetimPaneli.tsx';
@@ -50,6 +51,14 @@ export function App() {
                   ilkHesapZorunlu={false}
                 >
                   <HesaplarSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="kredi-kartlari"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <KrediKartlariSayfasi />
                 </KorumaliRota>
               }
             />

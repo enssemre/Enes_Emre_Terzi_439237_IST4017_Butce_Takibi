@@ -252,11 +252,13 @@ def tohum_yukle(db: Session) -> dict[str, int]:
             )
         ).scalar_one_or_none()
         if mevcut_islem is None:
+            hesap = db.get(HesapDB, hesap_id)
             kategori = db.get(KategoriDB, kategori_id)
             db.add(
                 IslemDB(
                     kullanici_id=kullanici_id,
                     hesap_id=hesap_id,
+                    hesap_adi_anlik=hesap.ad if hesap else None,
                     kategori_id=kategori_id,
                     kategori_adi_anlik=kategori.ad if kategori else None,
                     tur=tur,

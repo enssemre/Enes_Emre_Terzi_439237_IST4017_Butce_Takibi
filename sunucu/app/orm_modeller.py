@@ -72,7 +72,7 @@ class HesapDB(Base):
     islemler: Mapped[list["IslemDB"]] = relationship(
         back_populates="hesap",
         foreign_keys="[IslemDB.hesap_id]",
-        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
     karsi_islemler: Mapped[list["IslemDB"]] = relationship(
         back_populates="karsi_hesap",
@@ -160,8 +160,11 @@ class IslemDB(Base):
     kullanici_id: Mapped[int] = mapped_column(
         ForeignKey("kullanicilar.id", ondelete="CASCADE")
     )
-    hesap_id: Mapped[int] = mapped_column(
-        ForeignKey("hesaplar.id", ondelete="CASCADE")
+    hesap_id: Mapped[int | None] = mapped_column(
+        ForeignKey("hesaplar.id", ondelete="SET NULL"), default=None
+    )
+    hesap_adi_anlik: Mapped[str | None] = mapped_column(
+        String(100), default=None
     )
     karsi_hesap_id: Mapped[int | None] = mapped_column(
         ForeignKey("hesaplar.id", ondelete="SET NULL"), default=None
@@ -183,16 +186,22 @@ class IslemDB(Base):
         ForeignKey("tekrarlayan_islemler.id", ondelete="SET NULL"), default=None
     )
     tekrar_donemi: Mapped[str | None] = mapped_column(String(10), default=None)
+    kredi_ekstre_id: Mapped[int | None] = mapped_column(
+        ForeignKey("kredi_ekstreleri.id", ondelete="SET NULL"), default=None
+    )
     olusturma_zamani: Mapped[str] = mapped_column(String(40))
 
     kullanici: Mapped["KullaniciDB"] = relationship(back_populates="islemler")
-    hesap: Mapped["HesapDB"] = relationship(
+    hesap: Mapped["HesapDB | None"] = relationship(
         back_populates="islemler", foreign_keys=[hesap_id]
     )
     karsi_hesap: Mapped["HesapDB | None"] = relationship(
         back_populates="karsi_islemler", foreign_keys=[karsi_hesap_id]
     )
     kategori: Mapped["KategoriDB | None"] = relationship(back_populates="islemler")
+    kredi_ekstre: Mapped["KrediEkstresiDB | None"] = relationship(
+        back_populates="islemler"
+    )
     tekrarlayan_islem: Mapped["TekrarlayanIslemDB | None"] = relationship(
         back_populates="olusan_islemler"
     )
@@ -206,6 +215,17 @@ Index(
     IslemDB.tekrar_donemi,
     unique=True,
     sqlite_where=(IslemDB.tekrarlayan_islem_id.is_not(None)),
+)
+
+# Aynı kredi kartı ekstre dönemine ikinci kez devir faizi (`kredi_faizi`)
+# işlenmesini veritabanı düzeyinde engeller.
+Index(
+    "ux_islemler_kredi_faiz_ekstre",
+    IslemDB.kredi_ekstre_id,
+    unique=True,
+    sqlite_where=(
+        (IslemDB.tur == "kredi_faizi") & (IslemDB.kredi_ekstre_id.is_not(None))
+    ),
 )
 
 
@@ -247,6 +267,22 @@ class KrediEkstresiDB(Base):
 
     __tablename__ = "kredi_ekstreleri"
     __table_args__ = (
+        CheckConstraint(
+            "ekstre_borcu_kurus >= 0",
+            name="ck_kredi_ekstre_borc_negatif_olamaz",
+        ),
+        CheckConstraint(
+            "asgari_odeme_kurus >= 0",
+            name="ck_kredi_ekstre_asgari_negatif_olamaz",
+        ),
+        CheckConstraint(
+            "aylik_faiz_orani_bp >= 0",
+            name="ck_kredi_ekstre_faiz_negatif_olamaz",
+        ),
+        CheckConstraint(
+            "odenen_kurus >= 0",
+            name="ck_kredi_ekstre_odenen_negatif_olamaz",
+        ),
         UniqueConstraint(
             "kredi_hesap_id",
             "donem",
@@ -274,6 +310,9 @@ class KrediEkstresiDB(Base):
 
     kullanici: Mapped["KullaniciDB"] = relationship(back_populates="kredi_ekstreleri")
     kredi_hesap: Mapped["HesapDB"] = relationship(back_populates="kredi_ekstreleri")
+    islemler: Mapped[list["IslemDB"]] = relationship(
+        back_populates="kredi_ekstre", passive_deletes=True
+    )
 
 
 class TekrarlayanIslemDB(Base):
@@ -288,8 +327,11 @@ class TekrarlayanIslemDB(Base):
     kullanici_id: Mapped[int] = mapped_column(
         ForeignKey("kullanicilar.id", ondelete="CASCADE")
     )
-    hesap_id: Mapped[int] = mapped_column(
-        ForeignKey("hesaplar.id", ondelete="CASCADE")
+    hesap_id: Mapped[int | None] = mapped_column(
+        ForeignKey("hesaplar.id", ondelete="SET NULL"), default=None
+    )
+    hesap_adi_anlik: Mapped[str | None] = mapped_column(
+        String(100), default=None
     )
     kategori_id: Mapped[int] = mapped_column(
         ForeignKey("kategoriler.id", ondelete="CASCADE")

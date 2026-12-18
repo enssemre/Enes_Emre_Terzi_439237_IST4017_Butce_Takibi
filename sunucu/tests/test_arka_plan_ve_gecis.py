@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool
 
 from app.arka_plan import arsiv_temizlik_turu_calistir
 from app.main import app
@@ -148,11 +148,12 @@ def test_eski_sqlite_semasi_veri_kaybi_olmadan_gecirilir(tmp_path):
     eski_engine.dispose()
 
 
-def test_lifespan_baslangic_periyodik_temizlik_hata_toparlama_ve_temiz_kapanis():
+def test_lifespan_baslangic_periyodik_temizlik_hata_toparlama_ve_temiz_kapanis(
+    tmp_path,
+):
     test_engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{tmp_path / 'lifespan_temizlik.db'}",
+        poolclass=NullPool,
     )
     sqlite_baglanti_ayarla(test_engine)
     Base.metadata.create_all(test_engine)
@@ -311,3 +312,164 @@ def test_lifespan_baslangic_periyodik_temizlik_hata_toparlama_ve_temiz_kapanis()
         app.state.arsiv_temizlik_aralik_saniye = None
         Base.metadata.drop_all(test_engine)
         test_engine.dispose()
+
+
+def test_asama4_sqlite_semasi_kredi_ekstre_sutunu_ile_gecirilir(tmp_path):
+    """Aşama 4 şemasında eksik olan `kredi_ekstre_id` ve kısmi indeks güvenle eklenir."""
+    db_yolu = tmp_path / "asama4_gecis.db"
+    asama4_engine = create_engine(f"sqlite:///{db_yolu}")
+
+    with asama4_engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys = ON")
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE kullanicilar (
+                id INTEGER PRIMARY KEY,
+                kullanici_adi VARCHAR(50) UNIQUE NOT NULL,
+                ad VARCHAR(80) NOT NULL,
+                soyad VARCHAR(80) NOT NULL,
+                sifre_ozeti VARCHAR(255) NOT NULL,
+                rol VARCHAR(20) NOT NULL,
+                olusturma_zamani VARCHAR(40) NOT NULL,
+                guncelleme_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE hesaplar (
+                id INTEGER PRIMARY KEY,
+                kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+                ad VARCHAR(100) NOT NULL,
+                tur VARCHAR(20) NOT NULL,
+                acilis_kurus INTEGER NOT NULL,
+                kredi_limiti_kurus INTEGER,
+                arsivlendi_mi BOOLEAN NOT NULL,
+                arsivlenme_zamani VARCHAR(40),
+                kalici_silme_zamani VARCHAR(40),
+                olusturma_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE kategoriler (
+                id INTEGER PRIMARY KEY,
+                kullanici_id INTEGER REFERENCES kullanicilar(id) ON DELETE CASCADE,
+                ad VARCHAR(80) NOT NULL,
+                tur VARCHAR(20) NOT NULL,
+                arsivlendi_mi BOOLEAN NOT NULL,
+                arsivlenme_zamani VARCHAR(40),
+                kalici_silme_zamani VARCHAR(40),
+                olusturma_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE tekrarlayan_islemler (
+                id INTEGER PRIMARY KEY,
+                kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+                hesap_id INTEGER NOT NULL REFERENCES hesaplar(id) ON DELETE CASCADE,
+                kategori_id INTEGER NOT NULL REFERENCES kategoriler(id) ON DELETE CASCADE,
+                tutar_kurus INTEGER NOT NULL,
+                aciklama VARCHAR(255) NOT NULL,
+                siklik VARCHAR(20) NOT NULL,
+                baslangic_tarihi VARCHAR(10) NOT NULL,
+                sonraki_tarih VARCHAR(10) NOT NULL,
+                aktif_mi BOOLEAN NOT NULL,
+                olusturma_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE kredi_ekstreleri (
+                id INTEGER PRIMARY KEY,
+                kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+                kredi_hesap_id INTEGER NOT NULL REFERENCES hesaplar(id) ON DELETE CASCADE,
+                donem VARCHAR(7) NOT NULL,
+                ekstre_borcu_kurus INTEGER NOT NULL,
+                asgari_odeme_kurus INTEGER NOT NULL,
+                son_odeme_tarihi VARCHAR(10) NOT NULL,
+                aylik_faiz_orani_bp INTEGER NOT NULL,
+                odenen_kurus INTEGER NOT NULL,
+                devreden_borc_kurus INTEGER NOT NULL,
+                uygulanan_faiz_kurus INTEGER NOT NULL,
+                faiz_uygulandi_mi BOOLEAN NOT NULL,
+                olusturma_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE islemler (
+                id INTEGER PRIMARY KEY,
+                kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+                hesap_id INTEGER NOT NULL REFERENCES hesaplar(id) ON DELETE CASCADE,
+                karsi_hesap_id INTEGER REFERENCES hesaplar(id) ON DELETE SET NULL,
+                kategori_id INTEGER REFERENCES kategoriler(id) ON DELETE SET NULL,
+                kategori_adi_anlik VARCHAR(80),
+                tur VARCHAR(20) NOT NULL,
+                kaynak VARCHAR(20) NOT NULL,
+                tutar_kurus INTEGER NOT NULL CHECK (tutar_kurus > 0),
+                tarih VARCHAR(10) NOT NULL,
+                aciklama VARCHAR(255) NOT NULL,
+                asgari_alti_uyari BOOLEAN NOT NULL,
+                eksi_bakiye_uyari BOOLEAN NOT NULL,
+                tekrarlayan_islem_id INTEGER REFERENCES tekrarlayan_islemler(id) ON DELETE SET NULL,
+                tekrar_donemi VARCHAR(10),
+                olusturma_zamani VARCHAR(40) NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO kullanicilar VALUES (1, 'ayse', 'Ayse', 'Yilmaz', 'x', 'kullanici', '2026-12-01', '2026-12-01')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO hesaplar VALUES (1, 1, 'Cuzdan', 'nakit', 10000, NULL, 0, NULL, NULL, '2026-12-01')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO islemler VALUES (1, 1, 1, NULL, NULL, 'Market', 'gider', 'elle', 4500, '2026-12-02', 'Manav', 0, 0, NULL, NULL, '2026-12-02')"
+        )
+
+    try:
+        sqlite_baglanti_ayarla(asama4_engine)
+        sonuc = sqlite_semasini_guncelle(asama4_engine)
+        assert sonuc["gecis_uygulandi"] is True
+
+        # İkinci çağrı idempotent kalmalı.
+        tekrar = sqlite_semasini_guncelle(asama4_engine)
+        assert tekrar["gecis_uygulandi"] is False
+
+        with asama4_engine.connect() as conn:
+            tablo_info = conn.execute(text("PRAGMA table_info(islemler)")).fetchall()
+            sutunlar = {row[1] for row in tablo_info}
+            assert "kredi_ekstre_id" in sutunlar
+            assert "hesap_adi_anlik" in sutunlar
+            hesap_id_sutunu = next(row for row in tablo_info if row[1] == "hesap_id")
+            assert int(hesap_id_sutunu[3]) == 0  # nullable olmalı
+
+            fk_satirlari = conn.execute(
+                text("PRAGMA foreign_key_list(islemler)")
+            ).fetchall()
+            assert any(
+                row[2] == "hesaplar"
+                and row[3] == "hesap_id"
+                and str(row[6]).upper() == "SET NULL"
+                for row in fk_satirlari
+            )
+
+            indeksler = {
+                row[1]
+                for row in conn.execute(text("PRAGMA index_list(islemler)")).fetchall()
+            }
+            assert "ux_islemler_kredi_faiz_ekstre" in indeksler
+            korunan = conn.execute(
+                text(
+                    "SELECT tutar_kurus, kategori_adi_anlik, hesap_adi_anlik FROM islemler WHERE id = 1"
+                )
+            ).fetchone()
+            assert korunan == (4500, "Market", "Cuzdan")
+    finally:
+        asama4_engine.dispose()

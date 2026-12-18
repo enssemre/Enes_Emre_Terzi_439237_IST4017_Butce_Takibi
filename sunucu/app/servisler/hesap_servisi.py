@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.modeller import (
@@ -20,12 +20,12 @@ from app.modeller import (
     TopluArsivleCikti,
     TopluArsivleGirdi,
 )
-from app.orm_modeller import HesapDB, IslemDB
+from app.orm_modeller import HesapDB, IslemDB, KrediEkstresiDB
 from app.servisler.arsiv_servisi import (
     arsiv_zamanlari_hesapla,
     suresi_dolan_arsivleri_temizle,
 )
-from app.servisler.rapor_servisi import kategori_etiketi_coz
+from app.servisler.rapor_servisi import hesap_etiketi_coz, kategori_etiketi_coz
 
 HesapDurumFiltresi = Literal["aktif", "arsiv", "tumu"]
 
@@ -235,6 +235,74 @@ class HesapServisi:
         bakiyeler = self._bakiye_haritasi_hesapla([hesap])
         return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
 
+    def kredi_borclanma_alt_siniri_dogrula(
+        self,
+        kredi_hesap: HesapDB,
+        *,
+        yeni_acilis_kurus: int | None = None,
+        gider_fark_kurus: int = 0,
+    ) -> None:
+        """Kredi kartı açılış/harcama azalışlarının ödeme ve açık ekstreleri bozmasını engeller."""
+        birincil = self.db.execute(
+            select(
+                IslemDB.tur,
+                func.coalesce(func.sum(IslemDB.tutar_kurus), 0),
+            )
+            .where(
+                IslemDB.kullanici_id == self.kullanici_id,
+                IslemDB.hesap_id == kredi_hesap.id,
+            )
+            .group_by(IslemDB.tur)
+        ).all()
+        toplam_tur = {tur: int(toplam) for tur, toplam in birincil}
+        odenen = (
+            self.db.scalar(
+                select(func.coalesce(func.sum(IslemDB.tutar_kurus), 0)).where(
+                    IslemDB.kullanici_id == self.kullanici_id,
+                    IslemDB.tur == "kredi_odemesi",
+                    IslemDB.karsi_hesap_id == kredi_hesap.id,
+                )
+            )
+            or 0
+        )
+
+        acilis = (
+            yeni_acilis_kurus
+            if yeni_acilis_kurus is not None
+            else kredi_hesap.acilis_kurus
+        )
+        yeni_toplam_borclanma = (
+            acilis
+            + toplam_tur.get("gider", 0)
+            + toplam_tur.get("kredi_faizi", 0)
+            + gider_fark_kurus
+        )
+        if yeni_toplam_borclanma < int(odenen):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bu değişiklik kredi kartına yapılmış ödemelerle çelişeceği için engellendi",
+            )
+
+        acik_ekstreler = (
+            self.db.execute(
+                select(KrediEkstresiDB).where(
+                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
+                    KrediEkstresiDB.kredi_hesap_id == kredi_hesap.id,
+                    KrediEkstresiDB.faiz_uygulandi_mi.is_(False),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        yeni_kalan_borc = yeni_toplam_borclanma - int(odenen)
+        for ekstre in acik_ekstreler:
+            kalan_ekstre = max(0, ekstre.ekstre_borcu_kurus - ekstre.odenen_kurus)
+            if yeni_kalan_borc < kalan_ekstre:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Bu değişiklik mevcut açık ekstrenin kalan borcunu bozacağı için engellendi",
+                )
+
     def guncelle(self, hesap_id: int, veri: HesapGuncelleGirdi) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
         if hesap.arsivlendi_mi:
@@ -242,11 +310,36 @@ class HesapServisi:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Arşivlenmiş hesap düzenlenemez, önce geri yükleyin",
             )
+        if hesap.tur == "kredi" and veri.acilis_kurus != hesap.acilis_kurus:
+            devretmis_ekstre = self.db.scalar(
+                select(KrediEkstresiDB.id)
+                .where(
+                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
+                    KrediEkstresiDB.kredi_hesap_id == hesap.id,
+                    KrediEkstresiDB.faiz_uygulandi_mi.is_(True),
+                )
+                .limit(1)
+            )
+            if devretmis_ekstre is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Faiz uygulanarak devretmiş ekstresi bulunan kredi kartının açılış borcu değiştirilemez",
+                )
+            self.kredi_borclanma_alt_siniri_dogrula(
+                hesap, yeni_acilis_kurus=veri.acilis_kurus
+            )
+        eski_ad = hesap.ad
         hesap.ad = veri.ad
         hesap.acilis_kurus = veri.acilis_kurus
         hesap.kredi_limiti_kurus = (
             veri.kredi_limiti_kurus if hesap.tur == "kredi" else None
         )
+        if eski_ad != veri.ad:
+            self.db.execute(
+                update(IslemDB)
+                .where(IslemDB.hesap_id == hesap.id)
+                .values(hesap_adi_anlik=veri.ad)
+            )
         self.db.commit()
         self.db.refresh(hesap)
         bakiyeler = self._bakiye_haritasi_hesapla([hesap])
@@ -329,7 +422,7 @@ class HesapServisi:
         satirlar = (
             self.db.execute(
                 select(IslemDB)
-                .options(joinedload(IslemDB.kategori))
+                .options(joinedload(IslemDB.hesap), joinedload(IslemDB.kategori))
                 .where(
                     IslemDB.kullanici_id == self.kullanici_id,
                     or_(
@@ -345,12 +438,15 @@ class HesapServisi:
         sonuc: list[HesapIslemGecmisiCikti] = []
         for s in satirlar:
             kategori_adi, silindi_mi, _ = kategori_etiketi_coz(
-                s.kategori_id, s.kategori, s.kategori_adi_anlik
+                s.kategori_id, s.kategori, s.kategori_adi_anlik, islem_turu=s.tur
             )
             sonuc.append(
                 HesapIslemGecmisiCikti(
                     id=s.id,
                     hesap_id=s.hesap_id,
+                    hesap_adi=hesap_etiketi_coz(
+                        s.hesap_id, s.hesap, s.hesap_adi_anlik
+                    ),
                     karsi_hesap_id=s.karsi_hesap_id,
                     kategori_id=s.kategori_id,
                     kategori_adi=kategori_adi,

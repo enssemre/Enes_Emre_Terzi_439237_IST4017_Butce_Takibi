@@ -23,6 +23,7 @@ def sqlite_baglanti_ayarla(engine_nesnesi: Engine) -> None:
         imlec = dbapi_baglanti.cursor()
         try:
             imlec.execute("PRAGMA foreign_keys=ON")
+            imlec.execute("PRAGMA busy_timeout=5000")
         finally:
             imlec.close()
 

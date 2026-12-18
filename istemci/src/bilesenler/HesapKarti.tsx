@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { Hesap } from '../tipler.ts';
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
 
@@ -140,6 +141,14 @@ export function HesapKarti({
         </button>
         {!hesap.arsivlendiMi ? (
           <>
+            {hesap.tur === 'kredi' && (
+              <Link
+                to={`/kredi-kartlari?hesapId=${hesap.id}`}
+                className="dugme-ana baglanti-ikincil"
+              >
+                Ekstre / Ödeme
+              </Link>
+            )}
             <button
               type="button"
               className="dugme-ikincil"
