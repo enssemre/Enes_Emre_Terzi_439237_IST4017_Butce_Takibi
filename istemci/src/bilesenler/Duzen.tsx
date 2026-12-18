@@ -1,9 +1,10 @@
-import { Link, Outlet, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useOturum } from '../hooks/useOturum.ts';
 
 export function Duzen() {
   const { kullanici, cikisYap } = useOturum();
   const yonlendir = useNavigate();
+  const konum = useLocation();
 
   function cikisIslem() {
     cikisYap();
@@ -64,6 +65,39 @@ export function Duzen() {
       <main className="ana-icerik">
         <Outlet />
       </main>
+      {kullanici?.rol === 'kullanici' && (
+        <nav className="mobil-alt-menu" aria-label="Mobil alt gezinme">
+          <Link to="/" className={konum.pathname === '/' ? 'aktif' : ''}>
+            Özet
+          </Link>
+          <Link
+            to="/islemler"
+            className={konum.pathname.startsWith('/islemler') ? 'aktif' : ''}
+          >
+            İşlemler
+          </Link>
+          <Link
+            to="/hesaplar"
+            className={konum.pathname.startsWith('/hesaplar') ? 'aktif' : ''}
+          >
+            Hesaplar
+          </Link>
+          <Link
+            to="/kredi-kartlari"
+            className={
+              konum.pathname.startsWith('/kredi-kartlari') ? 'aktif' : ''
+            }
+          >
+            Kartlar
+          </Link>
+          <Link
+            to="/butceler"
+            className={konum.pathname.startsWith('/butceler') ? 'aktif' : ''}
+          >
+            Bütçeler
+          </Link>
+        </nav>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
+import { butceDurumuHesapla } from '../yardimcilar/raporYardimcilari.ts';
 
 interface ButceCubuguProps {
   harcanan: number;
@@ -6,25 +7,36 @@ interface ButceCubuguProps {
 }
 
 /**
- * Gider bütçesi doluluk çubuğu (%80 üstü turuncu, %100 üstü kırmızı; düz CSS).
+ * Gider bütçesi doluluk çubuğu (%80 seviyesi turuncu, %100 seviyesi kırmızı; düz CSS).
  */
 export function ButceCubugu({ harcanan, sinir }: ButceCubuguProps) {
-  const guvenliSinir = sinir > 0 ? sinir : 1;
-  const yuzde = Math.floor((harcanan * 100) / guvenliSinir);
-  const sinif = yuzde >= 100 ? 'asildi' : yuzde >= 80 ? 'uyari' : 'normal';
-  const genislik = yuzde > 100 ? 100 : yuzde;
+  const { yuzde, seviye, genislik, durumMetni } = butceDurumuHesapla(
+    harcanan,
+    sinir,
+  );
 
   return (
     <div className="butce-cubuk-kapsayici">
       <div className="cubuk" aria-label={`Bütçenin yüzde ${yuzde}'i`}>
         <div
-          className={`cubuk-dolu ${sinif}`}
+          className={`cubuk-dolu ${seviye}`}
           style={{ width: `${genislik}%` }}
         />
       </div>
-      <span className="butce-cubuk-metin">
-        {tlBicimle(harcanan)} / {tlBicimle(sinir)} (%{yuzde})
-      </span>
+      <div className="butce-cubuk-alt">
+        <span className="butce-cubuk-metin">
+          {tlBicimle(harcanan)} / {tlBicimle(sinir)} (%{yuzde})
+        </span>
+        {durumMetni && (
+          <span
+            className={`rozet ${
+              seviye === 'asildi' ? 'rozet-tehlike' : 'rozet-uyari'
+            }`}
+          >
+            {durumMetni}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

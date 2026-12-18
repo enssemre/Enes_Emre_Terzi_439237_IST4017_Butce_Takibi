@@ -4,6 +4,7 @@ import type {
   Butce,
   ButceGuncelleGirdi,
   ButceOlusturGirdi,
+  GenelBakis,
 } from '../tipler.ts';
 
 export async function butceleriGetir(
@@ -47,6 +48,18 @@ export async function aylikKategoriRaporuGetir(
   const parametre = new URLSearchParams({ ay });
   return apiGet<AylikKategoriRaporu>(
     `/raporlar/aylik-kategoriler?${parametre.toString()}`,
+    { token, signal },
+  );
+}
+
+export async function genelBakisGetir(
+  ay: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<GenelBakis> {
+  const parametre = new URLSearchParams({ ay });
+  return apiGet<GenelBakis>(
+    `/raporlar/genel-bakis?${parametre.toString()}`,
     { token, signal },
   );
 }

@@ -483,6 +483,17 @@ class AylikKategoriRaporCikti(KamelModel):
     kategoriler: list[KategoriAylikToplamCikti]
 
 
+class GenelBakisCikti(KamelModel):
+    """Genel Bakış panosu için seçili ay ve güncel varlık/borç birleşik özeti."""
+
+    ay: str
+    aylik_rapor: AylikKategoriRaporCikti
+    hesap_ozeti: HesapOzetiCikti
+    hesaplar: list[HesapCikti]
+    butceler: list[ButceCikti]
+    son_islemler: list[IslemCikti]
+
+
 class KrediEkstreOlusturGirdi(KamelModel):
     """Kullanıcının kredi kartı dönem ekstresini elle girmesi için girdi şeması."""
 

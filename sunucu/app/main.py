@@ -54,7 +54,7 @@ async def yasam_dongusu(uygulama: FastAPI):
 
 app = FastAPI(
     title="IST4017 Proje 5 — Kişisel Bütçe Takibi API",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=yasam_dongusu,
 )
 
@@ -75,7 +75,7 @@ def kok_rota() -> SaglikCikti:
     return SaglikCikti(
         durum="hazir",
         uygulama="IST4017 Kişisel Bütçe Takibi API",
-        surum="0.5.0",
+        surum="0.6.0",
         mesaj="Kişisel Bütçe Takibi API çalışıyor",
     )
 

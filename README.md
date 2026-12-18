@@ -2,7 +2,7 @@
 
 Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
 
-> **Mevcut Durum:** **Aşama 5 (Kredi Kartı Ekstre, Nakit/Banka Ödeme ve Tek Seferlik Dönem Faiz Devri)** tamamlanmıştır. Gelişmiş özet pano/grafikler, CSV, tekrarlayan işlemler, güvenlik sertleştirme ve Docker/CI sıradaki aşamalarda eklenecektir.
+> **Mevcut Durum:** **Aşama 6 (Genel Bakış Panosu, Aylık Kategori Dağılım Grafiği/Tablosu, Bütçe Kullanım Çubukları ve Mobil Alt Gezinme)** tamamlanmıştır. CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik sertleştirme ve Docker/CI sıradaki aşamalarda eklenecektir.
 
 ## Teknoloji Yığını
 
@@ -94,6 +94,7 @@ npm run dev
 - `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` — Gider odaklı aylık bütçeler, `(kullanici_id, kategori_id, ay)` bileşik tekillik kısıtı (`409`)
 - `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` — Filtreli ve sayfalı (`X-Toplam-Kayit`) gelir/gider işlemleri, Türkçe ondalık tutar girişi (`12,50`) -> kuruş dönüşümü
 - `GET /raporlar/aylik-kategoriler` — *(E3)* Aylık kategori toplamlarının SQLAlchemy `func.sum` ve `group_by` ile tek SQL sorgusunda hesaplanması
+- `GET /raporlar/genel-bakis` — Genel Bakış panosu için seçili ayın gelir/gider/net/kategori dağılımı/bütçe/son 5 işlemi ile güncel nakit/banka/kredi borcu özetinin birleşik sunumu
 
 ## Test ve Doğrulama
 
@@ -101,13 +102,13 @@ npm run dev
 # Sunucu testleri (sunucu/ altında)
 .\.venv\Scripts\pytest.exe -v
 
-# İstemci oturum/paraFormat testleri, tip denetimi ve üretim derlemesi (istemci/ altında)
-node --test tests/oturumDeposu.test.mjs tests/paraFormat.test.mjs
+# İstemci oturum/paraFormat/raporYardimcilari/genelBakisYukleyici testleri, tip denetimi ve üretim derlemesi (istemci/ altında)
+node --test tests/oturumDeposu.test.mjs tests/paraFormat.test.mjs tests/raporYardimcilari.test.mjs tests/genelBakisYukleyici.test.mjs
 npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler (Aşama 5 Sonrası)
+## Bilinen Eksikler (Aşama 6 Sonrası)
 
-- Genel Bakış panosu ve bütçe kullanım çubuğu görselleştirmesi, CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 6–9 arasında eklenecektir.
+- CSV dışa/içe aktarma, tekrarlayan işlemler (vade bildirimi/onay), güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 7–9 arasında eklenecektir.
 - Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.

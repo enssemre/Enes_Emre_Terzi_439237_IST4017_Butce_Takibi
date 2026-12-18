@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Hesap, Islem, IslemGirdi, Kategori } from '../tipler.ts';
+import type { Hesap, Islem, IslemGirdi, Kategori, KategoriTuru } from '../tipler.ts';
 import {
   kurusaCevir,
   kurusuGirdiMetnineCevir,
@@ -7,6 +7,7 @@ import {
 
 interface IslemFormuProps {
   mevcutIslem: Islem | null;
+  varsayilanTur?: KategoriTuru | null;
   hesaplar: Hesap[];
   kategoriler: Kategori[];
   gonderiliyor: boolean;
@@ -24,24 +25,33 @@ function bugununTarihi(): string {
 
 export function IslemFormu({
   mevcutIslem,
+  varsayilanTur = null,
   hesaplar,
   kategoriler,
   gonderiliyor,
   onKaydet,
   onIptal,
 }: IslemFormuProps) {
+  const varsayilanHesap =
+    varsayilanTur === 'gelir'
+      ? (hesaplar.find((h) => h.tur !== 'kredi') ?? hesaplar[0])
+      : hesaplar[0];
+  const varsayilanKategori = varsayilanTur
+    ? (kategoriler.find((k) => k.tur === varsayilanTur) ?? kategoriler[0])
+    : kategoriler[0];
+
   const [hesapId, setHesapId] = useState<string>(
-    mevcutIslem
+    mevcutIslem && mevcutIslem.hesapId !== null
       ? String(mevcutIslem.hesapId)
-      : hesaplar[0]
-        ? String(hesaplar[0].id)
+      : varsayilanHesap
+        ? String(varsayilanHesap.id)
         : '',
   );
   const [kategoriId, setKategoriId] = useState<string>(
     mevcutIslem && mevcutIslem.kategoriId !== null
       ? String(mevcutIslem.kategoriId)
-      : kategoriler[0]
-        ? String(kategoriler[0].id)
+      : varsayilanKategori
+        ? String(varsayilanKategori.id)
         : '',
   );
   const [tutarMetin, setTutarMetin] = useState<string>(

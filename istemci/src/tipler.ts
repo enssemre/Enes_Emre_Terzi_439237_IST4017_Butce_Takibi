@@ -260,6 +260,15 @@ export interface AylikKategoriRaporu {
   kategoriler: KategoriAylikToplam[];
 }
 
+export interface GenelBakis {
+  ay: string;
+  aylikRapor: AylikKategoriRaporu;
+  hesapOzeti: HesapOzeti;
+  hesaplar: Hesap[];
+  butceler: Butce[];
+  sonIslemler: Islem[];
+}
+
 export type OdemeTipi = 'asgari' | 'tam' | 'ozel';
 
 export interface KrediEkstre {

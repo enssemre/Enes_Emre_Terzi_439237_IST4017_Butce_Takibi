@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { hesaplariGetir } from '../api/hesaplar.ts';
 import { islemGetir, islemGuncelle, islemOlustur } from '../api/islemler.ts';
 import { ApiHatasi } from '../api/istemci.ts';
@@ -8,11 +8,17 @@ import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
 import { IslemFormu } from '../bilesenler/IslemFormu.tsx';
 import { Yukleniyor } from '../bilesenler/Yukleniyor.tsx';
 import { useOturum } from '../hooks/useOturum.ts';
-import type { Hesap, Islem, IslemGirdi, Kategori } from '../tipler.ts';
+import type { Hesap, Islem, IslemGirdi, Kategori, KategoriTuru } from '../tipler.ts';
 
 export function IslemFormuSayfasi() {
   const { id } = useParams();
+  const [aramaParametreleri] = useSearchParams();
   const duzenlemeMi = Boolean(id);
+  const turParametresi = aramaParametreleri.get('tur');
+  const varsayilanTur: KategoriTuru | null =
+    turParametresi === 'gelir' || turParametresi === 'gider'
+      ? turParametresi
+      : null;
   const { token } = useOturum();
   const yonlendir = useNavigate();
 
@@ -82,6 +88,7 @@ export function IslemFormuSayfasi() {
       <HataMesaji mesaj={hata} />
       <IslemFormu
         mevcutIslem={mevcutIslem}
+        varsayilanTur={varsayilanTur}
         hesaplar={hesaplar}
         kategoriler={kategoriler}
         gonderiliyor={gonderiliyor}

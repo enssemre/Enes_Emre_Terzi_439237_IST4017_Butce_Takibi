@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–5 tamamlandı; Aşama 4 kategori arşivi kararları ile Aşama 5 kredi kartı ekstre, ödeme ve faiz devri ayrıntıları işlendi.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–6 tamamlandı; kategori arşivi, kredi ekstre/ödeme/faiz devri ve Genel Bakış/raporlama ayrıntıları güncel uygulamaya göre işlendi.
 
 ## 1. Proje özeti
 

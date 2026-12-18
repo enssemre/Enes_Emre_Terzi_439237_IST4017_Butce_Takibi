@@ -27,7 +27,7 @@
 | **Aşama 3** | Nakit/banka/kredi hesap CRUD, sunucuda bakiye hesabı, eksi bakiye gösterimi, tekli/toplu 30 gün arşiv & geri yükleme & kalıcı temizlik | **Tamamlandı** |
 | **Aşama 4** | Varsayılan/özel kategori arşivi ve geri yükleme, 30 gün sonu işlem koruma + SQLite şema geçişi, arka plan arşiv temizlik döngüsü (`lifespan`), gider odaklı aylık bütçeler (E3 `UniqueConstraint` ve `func.sum`+`group_by`), süzgeçli/sayfalı işlemler, `12,50` kuruş dönüşümü | **Tamamlandı** |
 | **Aşama 5** | Kredi kartı ekstre/limit/asgari/faiz girişi, nakit/banka ödemesi (yetersiz bakiye engeli, asgari altı uyarı, özel ödeme sınırı, tek transaction), faiz devri (`"Kredi Faizi"` ayrı kalem, tek sayım, mükerrer dönem & kilitli ekstre koruması) | **Tamamlandı** |
-| **Aşama 6** | E3 SQL `func.sum` + `group_by` aylık rapor, Genel Bakış paneli (net bakiye/borç ayrımı), düz CSS `ButceCubugu` (%80 turuncu, %100 kırmızı) | Beklemede |
+| **Aşama 6** | `GET /raporlar/genel-bakis`, Genel Bakış paneli (ay seçici, aylık gelir/gider/net, ay bağımsız nakit/banka/kredi borcu ve net bakiye, kategori dağılım grafiği & tablosu, %80 turuncu / %100 kırmızı bütçe çubukları, hesap kartları, son 5 işlem, kısa yollar, mobil alt gezinme) | **Tamamlandı** |
 | **Aşama 7** | E4 CSV dışa aktarma & sütun eşleştirmeli/önizlemeli/şüpheli tekrarlı/atomik banka ekstresi içe aktarma; E5 kullanıcı onaylı tekrarlayan işlemler | Beklemede |
 | **Aşama 8** | E1 güvenlik sertleştirme (tehdit modeli, `/auth/token` hız sınırı, güvenlik başlıkları, gövde sınırı, genel 500, JSON günlükleme), tam IDOR ve yetki testleri | Beklemede |
 | **Aşama 9** | E2 Docker Compose (`nginx` + kalıcı SQLite hacmi) + GitHub Actions CI/CD, teslim `README.md`, PDF rapor & demo hazırlığı | Beklemede |

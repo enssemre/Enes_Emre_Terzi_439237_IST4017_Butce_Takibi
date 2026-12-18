@@ -1,11 +1,14 @@
 """E3 SQLAlchemy `func.sum` ve `group_by` ile tek sorguda aylık kategori raporu."""
 
+import calendar
+
 from fastapi import HTTPException, status
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.modeller import (
     AylikKategoriRaporCikti,
+    GenelBakisCikti,
     KategoriAylikToplamCikti,
     ay_bicimini_dogrula,
 )
@@ -138,4 +141,46 @@ class RaporServisi:
             toplam_gider_kurus=toplam_gider,
             net_kurus=toplam_gelir - toplam_gider,
             kategoriler=kategoriler,
+        )
+
+    def genel_bakis_getir(self, ay: str) -> GenelBakisCikti:
+        """Seçili aya ait gelir/gider/bütçe/son işlemler ile güncel bakiye özetini döner.
+
+        Güncel nakit/banka toplamı, kredi borcu ve net bakiye ay seçiminden bağımsızdır;
+        eksi bakiye net hesaplamada yalnızca bir kez düşülür.
+        """
+        try:
+            gecerli_ay = ay_bicimini_dogrula(ay)
+        except ValueError as err:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(err),
+            ) from None
+
+        from app.servisler.butce_servisi import ButceServisi
+        from app.servisler.hesap_servisi import HesapServisi
+        from app.servisler.islem_servisi import IslemServisi
+
+        hesap_servisi = HesapServisi(self.db, self.kullanici_id)
+        hesap_ozeti = hesap_servisi.ozet_getir()
+        hesaplar = hesap_servisi.listele(durum="aktif")
+        aylik_rapor = self.aylik_kategori_toplamlari(gecerli_ay)
+        butceler = ButceServisi(self.db, self.kullanici_id).listele(gecerli_ay)
+        yil = int(gecerli_ay[:4])
+        ay_sayi = int(gecerli_ay[5:])
+        son_gun = calendar.monthrange(yil, ay_sayi)[1]
+        son_islemler, _ = IslemServisi(self.db, self.kullanici_id).listele(
+            baslangic=f"{gecerli_ay}-01",
+            bitis=f"{gecerli_ay}-{son_gun:02d}",
+            sayfa=1,
+            boyut=5,
+        )
+
+        return GenelBakisCikti(
+            ay=gecerli_ay,
+            aylik_rapor=aylik_rapor,
+            hesap_ozeti=hesap_ozeti,
+            hesaplar=hesaplar,
+            butceler=butceler,
+            son_islemler=son_islemler,
         )
