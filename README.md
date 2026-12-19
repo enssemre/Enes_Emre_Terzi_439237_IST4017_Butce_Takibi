@@ -56,8 +56,10 @@ Tohum verisini yüklemek ve sunucuyu başlatmak için:
 
 ```powershell
 python -m app.tohum
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --no-access-log
 ```
+
+`--no-access-log` ile Uvicorn'un sorgu parametrelerini ham yazan varsayılan erişim günlüğü kapatılır; erişim kayıtları uygulamanın `butce.erisim` JSON günlükleyicisi tarafından gizli veri olmadan `INFO` seviyesinde üretilir.
 
 API varsayılan olarak `http://127.0.0.1:8000` adresinde açılır (`GET /` sağlık denetimi döner).
 
@@ -80,7 +82,7 @@ npm run dev
 | `ayse` | `kullanici` | `ayse1234` | Örnek nakit, banka, kredi hesabı, işlem ve bütçe verisi |
 | `mehmet` | `kullanici` | `mehmet12` | İkinci kullanıcı (sahiplik ve izolasyon testleri için) |
 
-## Uygulanan Uç Noktalar (Aşama 1–7)
+## Uygulanan Uç Noktalar (Aşama 1–8)
 
 - `GET /` — API sağlık denetimi
 - `POST /auth/kayit` — Kayıt (`ad`, `soyad`, `kullanici_adi`, `sifre` — e-posta yok; isteğe bağlı ilk finans hesabı ile atomik kayıt)
@@ -110,7 +112,14 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler (Aşama 7 Sonrası)
+## Güvenlik Sertleştirme ve Tehdit Modeli (E1)
 
-- Güvenlik başlıkları, hız sınırı ve tehdit modeli sertleştirmesi ile Docker Compose/CI yapılandırması Aşama 8–9 arasında eklenecektir.
+- `/auth/token` hız sınırlaması (`5` başarısız deneme / `60 sn` -> `429` + `Retry-After`, sınırlı bellek LRU).
+- Tüm yanıtlarda (4xx/5xx dâhil) `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy` ve `Permissions-Policy`; HTTPS dağıtımı için `HSTS_ETKIN=true`.
+- Genel `1 MB` istek gövdesi sınırı (`/csv/onizle` için `2 MB` sınırlı okuma korunur), teknik ayrıntı sızdırmayan genel `500` yanıtı ve normal başlangıçta `INFO` seviyesinde tek işleyiciyle çalışan, gizli veri içermeyen JSON erişim günlüğü (`butce.erisim`; `uvicorn.access` başlangıçta kapatılır ve başlatma komutunda `--no-access-log` kullanılır).
+- Tehdit modeli ve E1 profil silme uygulama yorumu: [outputs/IST4017_Proje5_Tehdit_Modeli.md](outputs/IST4017_Proje5_Tehdit_Modeli.md).
+
+## Bilinen Eksikler (Aşama 8 Sonrası)
+
+- Docker Compose (`nginx` + kalıcı SQLite hacmi) ve GitHub Actions CI/CD yapılandırması ile teslim paketi Aşama 9 kapsamında eklenecektir.
 - Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.

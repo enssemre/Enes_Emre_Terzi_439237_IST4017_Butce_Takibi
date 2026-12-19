@@ -15,6 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.guvenlik import sifre_ozetle, token_uret
+from app.hiz_siniri import giris_hiz_sinirlayici
 from app.main import app
 from app.orm_modeller import HesapDB, KategoriDB, KullaniciDB
 from app.veritabani import Base, engine, get_db, sqlite_baglanti_ayarla
@@ -67,10 +68,12 @@ def client(test_db_session_fabrikasi):
     app.dependency_overrides[get_db] = _get_db_test
     app.state.session_fabrikasi = test_db_session_fabrikasi
     app.state.arsiv_temizlik_aralik_saniye = 300.0
+    giris_hiz_sinirlayici.sifirla()
     try:
         with TestClient(app) as test_istemcisi:
             yield test_istemcisi
     finally:
+        giris_hiz_sinirlayici.sifirla()
         app.state.session_fabrikasi = None
         app.state.arsiv_temizlik_aralik_saniye = None
         app.dependency_overrides.clear()

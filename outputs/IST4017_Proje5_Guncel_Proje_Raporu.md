@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–7 tamamlandı; kategori arşivi, kredi ekstre/ödeme/faiz devri, Genel Bakış/raporlama, atomik CSV dışa/içe aktarma ve onay/atlama destekli tekrarlayan işlem ayrıntıları güncel uygulamaya göre işlendi.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–8 tamamlandı; kategori arşivi, kredi ekstre/ödeme/faiz devri, Genel Bakış/raporlama, atomik CSV dışa/içe aktarma, onay/atlama destekli tekrarlayan işlemler ve E1 güvenlik sertleştirme/tehdit modeli güncel uygulamaya göre işlendi.
 
 ## 1. Proje özeti
 
