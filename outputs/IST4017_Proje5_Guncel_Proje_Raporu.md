@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–8 tamamlandı; kategori arşivi, kredi ekstre/ödeme/faiz devri, Genel Bakış/raporlama, atomik CSV dışa/içe aktarma, onay/atlama destekli tekrarlayan işlemler ve E1 güvenlik sertleştirme/tehdit modeli güncel uygulamaya göre işlendi.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–8 tamamlandı; Aşama 9 kapsamında Docker Compose (`nginx` + sabit güvenilir vekil IP `172.30.0.10` / `FORWARDED_ALLOW_IPS` + kalıcı SQLite hacmi), GitHub Actions CI/CD iş akışı (`--force-recreate` kalıcılık ve vekil IP doğrulaması dâhil), teslim `README.md`, teslim raporu/PDF önizleme taslağı ve sesli demo senaryosu eklendi. Canlı Docker/CI koşusu, ekran görüntüleri, ekran görüntülü nihai PDF, sesli demo video kaydı ve öğrenci YZ kullanım beyanı onayı henüz tamamlanmamıştır.
 
 ## 1. Proje özeti
 

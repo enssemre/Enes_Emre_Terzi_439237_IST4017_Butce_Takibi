@@ -67,7 +67,7 @@ gunluklemeyi_yapilandir()
 
 app = FastAPI(
     title="IST4017 Proje 5 — Kişisel Bütçe Takibi API",
-    version="0.8.0",
+    version="1.0.0",
     lifespan=yasam_dongusu,
 )
 
@@ -103,7 +103,7 @@ def kok_rota() -> SaglikCikti:
     return SaglikCikti(
         durum="hazir",
         uygulama="IST4017 Kişisel Bütçe Takibi API",
-        surum="0.8.0",
+        surum="1.0.0",
         mesaj="Kişisel Bütçe Takibi API çalışıyor",
     )
 

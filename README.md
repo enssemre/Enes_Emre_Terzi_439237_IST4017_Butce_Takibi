@@ -2,45 +2,100 @@
 
 Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
 
-> **Mevcut Durum:** **Aşama 6 (Genel Bakış Panosu, Aylık Kategori Dağılım Grafiği/Tablosu, Bütçe Kullanım Çubukları ve Mobil Alt Gezinme)** tamamlanmıştır. CSV dışa/içe aktarma, tekrarlayan işlemler, güvenlik sertleştirme ve Docker/CI sıradaki aşamalarda eklenecektir.
+> **Mevcut Durum (Aşama 9):** Çekirdek özellikler ve **E1–E5** ek puan kapsamının kod/yapılandırma dosyaları tamamlanmıştır. Docker Compose (`nginx` + kalıcı SQLite hacmi), GitHub Actions CI iş akışı, teslim raporu taslağı ve demo senaryosu eklenmiştir. **Kalan teslim adımları:** GitHub'a push sonrası canlı GitHub Actions/Docker doğrulaması, ekran görüntüleri, final PDF (ekran görüntülü) ve sesli demo kaydı henüz tamamlanmamıştır.
 
-## Teknoloji Yığını
+## Teknoloji Yığını ve Araç Sürümleri
 
-- **Ön yüz (`istemci/`)**: React 19, TypeScript, Vite, `react-router`, düz CSS (Node.js 24 LTS, `npm`)
-- **Arka uç (`sunucu/`)**: Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (`Mapped`, `select()`), SQLite (`BEGIN IMMEDIATE` + `PRAGMA foreign_keys=ON`)
+- **Ön yüz (`istemci/`)**: React 19, TypeScript 5.7, Vite 6, `react-router` 7, düz CSS (**Node.js 24 LTS**, en az `>=22.0.0`, `npm`)
+- **Arka uç (`sunucu/`)**: **Python 3.12**, FastAPI, Pydantic 2, SQLAlchemy 2 (`Mapped`, `select()`), SQLite (`BEGIN IMMEDIATE`, `PRAGMA foreign_keys=ON`)
 - **Kimlik doğrulama ve ayarlar**: `bcrypt`, `PyJWT`, OAuth2 password akışı, `pydantic-settings`
-- **Test**: `pytest` + FastAPI `TestClient`, `npx tsc --noEmit`, `npm run build`
+- **Test**: `pytest` + FastAPI `TestClient`, Node.js `node --test`, `npx tsc --noEmit`, `npm run build`
+- **Dağıtım ve CI (E2)**: Docker Compose v2 (`python:3.12-slim` + `node:24-alpine` / `nginx:1.27-alpine`), GitHub Actions
 
 ## Klasör Yapısı
 
 ```text
 .
-├── outputs/            # Proje briefi ve güncel Proje 5 raporu
-├── sunucu/             # FastAPI + SQLAlchemy 2 arka uç uygulaması ve pytest testleri
-│   ├── app/
-│   │   ├── ayarlar.py
-│   │   ├── veritabani.py
-│   │   ├── orm_modeller.py
-│   │   ├── modeller.py
-│   │   ├── guvenlik.py
-│   │   ├── tohum.py
-│   │   └── main.py
-│   └── tests/
-├── istemci/            # React 19 + TypeScript + Vite ön yüz uygulaması
-│   └── src/
-│       ├── api/
-│       ├── bilesenler/
-│       ├── sayfalar/
-│       ├── yardimcilar/
-│       └── tipler.ts
+├── .github/workflows/ci.yml   # GitHub Actions (pytest, istemci test/build, Docker smoke + kalicilik)
+├── .env.example               # Docker Compose ortam degiskenleri sablonu (gercek .env izlenmez)
+├── docker-compose.yml         # FastAPI + Nginx/React + kalici SQLite hacmi (butce_verisi)
+├── outputs/
+│   ├── IST4017_Proje5_Teslim_Raporu.md
+│   ├── IST4017_Proje5_Demo_Senaryosu.md
+│   ├── IST4017_Proje5_Tehdit_Modeli.md
+│   ├── IST4017_Proje5_Guncel_Proje_Raporu.md
+│   └── IST4017_proje_briefi.md
+├── sunucu/
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── .env.example
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   ├── app/                   # ayarlar, ara_katmanlar, arka_plan, guvenlik, hiz_siniri, orm_modeller,
+│   │                          # modeller, rotalar/, servisler/, sema_gecisi, tohum, veritabani, main
+│   └── tests/                 # pytest test paketleri (79 test)
+├── istemci/
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── nginx.conf
+│   ├── .env.example
+│   ├── src/                   # api/, bilesenler/, sayfalar/, yardimcilar/, tipler.ts
+│   └── tests/                 # node --test birim testleri (18 test)
 ├── AGENTS.md
 ├── PROJE_DURUMU.md
 └── README.md
 ```
 
-## Kurulum ve Çalıştırma (Aşama 1)
+## Kurulum ve Çalıştırma
 
-### 1. Arka Uç (`sunucu/`)
+### Seçenek A — Docker Compose ile Tek Komutla Çalıştırma (E2)
+
+Gereksinim: **Docker Desktop** veya **Docker Engine + Docker Compose v2**.
+
+1. Kök dizinde `.env.example` dosyasını `.env` olarak kopyalayın:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. Güçlü bir `SECRET_KEY` üretin ve `.env` dosyasındaki `SECRET_KEY=...` satırına yazın:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+3. Servisleri derleyip başlatın (ilk açılışta otomatik tohum verisi **yüklenmez**):
+
+```powershell
+docker compose up --build -d
+```
+
+4. Demo hesapları ve örnek veriyi açıkça yükleyin (idempotenttir; birden fazla kez çalıştırmak güvenlidir):
+
+```powershell
+docker compose exec sunucu python -m app.tohum
+```
+
+5. Tarayıcıdan açın:
+   - Web arayüzü: `http://localhost:8080`
+   - API sağlık kontrolü (Nginx `/api/` vekili üzerinden): `http://localhost:8080/api/`
+   - Derin rota yenileme (React Router SPA): `http://localhost:8080/islemler`
+
+6. Durdurma ve temizlik:
+
+```powershell
+# Kalici SQLite hacmini koruyarak durdur
+docker compose down
+
+# Kalici SQLite veritabanini da silerek sifirla
+docker compose down -v
+```
+
+> **Not (HTTP ve HSTS):** Yerel Docker geliştirme/teslim ortamında uygulama HTTP üzerinden çalıştığı için `HSTS_ETKIN=false` bırakılır. `HSTS_ETKIN=true` yalnızca HTTPS sonlandırılan bir üretim vekil sunucusu arkasında açılmalıdır.
+
+### Seçenek B — Yerel Geliştirme Ortamı
+
+#### 1. Arka Uç (`sunucu/`)
 
 ```powershell
 cd sunucu
@@ -50,20 +105,16 @@ pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-`.env` içindeki `SECRET_KEY` değerini güçlü ve gizli bir metinle güncelleyin.
-
-Tohum verisini yüklemek ve sunucuyu başlatmak için:
+`.env` içindeki `SECRET_KEY` değerini yukarıdaki `secrets.token_urlsafe(48)` komutuyla ürettiğiniz güçlü bir metinle güncelleyin. Ardından tohum verisini yükleyip sunucuyu başlatın:
 
 ```powershell
 python -m app.tohum
 uvicorn app.main:app --reload --no-access-log
 ```
 
-`--no-access-log` ile Uvicorn'un sorgu parametrelerini ham yazan varsayılan erişim günlüğü kapatılır; erişim kayıtları uygulamanın `butce.erisim` JSON günlükleyicisi tarafından gizli veri olmadan `INFO` seviyesinde üretilir.
+`--no-access-log` ile Uvicorn'un sorgu parametrelerini ham yazan varsayılan erişim günlüğü kapatılır; erişim kayıtları uygulamanın `butce.erisim` JSON günlükleyicisi tarafından gizli veri olmadan `INFO` seviyesinde üretilir. API varsayılan olarak `http://127.0.0.1:8000` adresinde açılır.
 
-API varsayılan olarak `http://127.0.0.1:8000` adresinde açılır (`GET /` sağlık denetimi döner).
-
-### 2. Ön Yüz (`istemci/`)
+#### 2. Ön Yüz (`istemci/`)
 
 ```powershell
 cd istemci
@@ -72,54 +123,98 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Ön yüz varsayılan olarak `http://localhost:5173` adresinde çalışır.
+Ön yüz varsayılan olarak `http://localhost:5173` adresinde açılır.
 
-## Tohum Deneme Hesapları (`python -m app.tohum`)
+## Ortam Değişkenleri
+
+| Değişken | Varsayılan / Örnek | Açıklama |
+| :--- | :--- | :--- |
+| `SECRET_KEY` | *(zorunlu, boş/örnek bırakılmaz)* | JWT imzalama anahtarı (en az 32 karakter rastgele dize). Git'e asla eklenmez. |
+| `ALGORITHM` | `HS256` | JWT imzalama algoritması. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Oturum belirtecinin geçerlilik süresi (dakika). |
+| `VERITABANI_URL` | Yerel: `sqlite:///butce.db` · Docker: `sqlite:////veri/butce.db` | SQLAlchemy veritabanı bağlantı adresi. |
+| `CORS_ORIGINS` | Yerel: `http://localhost:5173` · Docker: `http://localhost:8080` | İzin verilen origin listesi (`*` kullanılmaz). |
+| `HSTS_ETKIN` | `false` | `true` yapıldığında `Strict-Transport-Security` başlığı eklenir (yalnızca HTTPS). |
+| `UYGULAMA_PORTU` | `8080` | Docker Compose Nginx dış portu. |
+| `GOVDE_BOYUTU_LIMITI_BAYT` | `1000000` | Genel API istek gövdesi sınırı (`1 MB`; `/csv/onizle` `2 MB` sınırlı okur). |
+| `HIZ_SINIRI_MAX_DENEME` | `5` | `/auth/token` hız sınırı penceresindeki en fazla hatalı deneme. |
+| `HIZ_SINIRI_PENCERE_SANIYE` | `60` | Hız sınırı kayan pencere süresi (saniye). |
+| `ARSIV_TEMIZLIK_ARALIK_SANIYE` | `300` | Süresi dolan 30 günlük kişisel arşivlerin arka plan temizlik aralığı. |
+| `FORWARDED_ALLOW_IPS` | `172.30.0.10` | Uvicorn `--proxy-headers` için güvenilir ters vekil IP'si (Docker Compose sabit Nginx IP'si). **Asla `*` kullanmayın.** |
+| `VITE_API_URL` | Yerel: `http://127.0.0.1:8000` · Docker: `/api` | Ön yüz derleme zamanı API taban adresi. |
+
+## Demo Hesapları ve Tohum Verisi (`python -m app.tohum`)
+
+Tohum betiği idempotenttir; her rolden örnek kullanıcı, 10 varsayılan kategori (`Kredi Faizi` dahil), hesaplar, örnek işlemler, bütçe ve tekrarlayan kira şablonu oluşturur:
 
 | Kullanıcı Adı | Rol | Şifre | Açıklama |
 | :--- | :--- | :--- | :--- |
-| `yonetici` | `yonetici` | `yonetici123` | Yalnızca varsayılan kategoriler ve anonim özet (Aşama 2+) |
-| `ayse` | `kullanici` | `ayse1234` | Örnek nakit, banka, kredi hesabı, işlem ve bütçe verisi |
-| `mehmet` | `kullanici` | `mehmet12` | İkinci kullanıcı (sahiplik ve izolasyon testleri için) |
+| `yonetici` | `yonetici` | `yonetici123` | Yalnızca varsayılan kategorileri yönetir ve anonim özetleri görür (kişisel işlem/bakiye göremez). |
+| `ayse` | `kullanici` | `ayse1234` | `Cuzdan` (nakit), `Vadesiz Banka` (banka), `Bonus Kart` (kredi), örnek maaş/market/fatura işlemleri, `Market` bütçesi ve `Aylik ev kirasi` tekrarlayan şablonu. |
+| `mehmet` | `kullanici` | `mehmet12` | İkinci standart kullanıcı (`Nakit` hesabı ve ulaşım gideri) — sahiplik ve IDOR (`404`) testleri için. |
 
-## Uygulanan Uç Noktalar (Aşama 1–8)
+## Ek Puan Özellikleri (E1–E5) Deneme Rehberi
 
-- `GET /` — API sağlık denetimi
-- `POST /auth/kayit` — Kayıt (`ad`, `soyad`, `kullanici_adi`, `sifre` — e-posta yok; isteğe bağlı ilk finans hesabı ile atomik kayıt)
-- `POST /auth/token` — OAuth2 password akışıyla JWT üretimi
-- `GET /profil`, `PATCH /profil`, `PATCH /profil/sifre`, `POST /profil/ilk-hesap` — Oturum doğrulama (sayfa yenilemede korunur), profil güncelleme, şifre değiştirme ve zorunlu ilk hesap kurulumu
-- `DELETE /profil` — *(E1 uygulama yorumu)* PDF E1’deki “hesap silinince tüm verinin silinmesi” maddesinin kesin PDF gerekliliği değil, raporda açıklanacak **uygulama yorumu** olarak kullanıcı profilinin ve bağlı tüm verilerin anında kalıcı silinmesi (finans hesabı/kategori silmedeki 30 günlük arşiv politikasından ayrıdır)
-- `GET/POST/PUT/DELETE /yonetim/kategoriler`, `POST /yonetim/kategoriler/{kategori_id}/geri-yukle`, `GET /yonetim/ozet` — Yalnız `yonetici` rolü; varsayılan kategorileri güvenli arşivleme/geri yükleme (`DELETE` arşivler) ve kişisel veri içermeyen anonim özetler
-- `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `POST /hesaplar/toplu-arsivle`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `POST /hesaplar/{hesap_id}/geri-yukle`, `GET /hesaplar/{hesap_id}/islemler` — Nakit/banka/kredi CRUD, sunucu bakiye ve eksi bakiye hesabı, tekli/toplu 30 gün arşivleme, geçmiş görüntüleme ve geri yükleme
-- `GET/POST /kredi-ekstreleri`, `GET/PUT /kredi-ekstreleri/{ekstre_id}`, `POST /kredi-ekstreleri/{ekstre_id}/odeme`, `POST /kredi-ekstreleri/{ekstre_id}/faiz-uygula` — Elle dönem ekstresi girişi, nakit/banka kaynağından asgari/tam/özel ödeme (yetersiz bakiye engeli, asgari altı uyarısı, tek transaction), sonraki dönemin ilk gününe yalnızca önceki ekstrenin oranıyla devir faizi (`"Kredi Faizi"` ayrı kalem, mükerrer faiz engeli)
-- `GET/POST /kategoriler`, `PUT/DELETE /kategoriler/{kategori_id}`, `POST /kategoriler/{kategori_id}/geri-yukle` — Kişisel kategori CRUD, 30 günlük arşiv/geri yükleme; süre dolduğunda arka plan görevinde (`lifespan`) bütçe/tekrarlayan şablonların silinip tamamlanmış işlemlerin `Silinmiş kategori: [kategori adı]` anlık görüntüsüyle korunması
-- `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` — Gider odaklı aylık bütçeler, `(kullanici_id, kategori_id, ay)` bileşik tekillik kısıtı (`409`)
-- `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` — Filtreli ve sayfalı (`X-Toplam-Kayit`) gelir/gider işlemleri, Türkçe ondalık tutar girişi (`12,50`) -> kuruş dönüşümü
-- `GET /raporlar/aylik-kategoriler` — *(E3)* Aylık kategori toplamlarının SQLAlchemy `func.sum` ve `group_by` ile tek SQL sorgusunda hesaplanması
-- `GET /raporlar/genel-bakis` — Genel Bakış panosu için seçili ayın gelir/gider/net/kategori dağılımı/bütçe/son 5 işlemi ile güncel nakit/banka/kredi borcu özetinin birleşik sunumu (vadesi gelen tekrarlayan işlem bildirimleriyle)
-- `GET /csv/disa-aktar`, `POST /csv/onizle`, `POST /csv/ice-aktar` — *(E4)* Süzgeçli `text/csv` dışa aktarma, sütun eşleştirmeli önizleme (şüpheli tekrarlar/hatalı satırlar seçilemez; kredi kartında türsüz pozitif tutar gider yorumlanır), tek veritabanı transaction'ında atomik içe aktarma
-- `GET/POST /tekrarlayan-islemler`, `GET /tekrarlayan-islemler/vadesi-gelenler`, `PUT /tekrarlayan-islemler/{sablon_id}`, `PATCH /tekrarlayan-islemler/{sablon_id}/durum`, `DELETE /tekrarlayan-islemler/{sablon_id}`, `POST /tekrarlayan-islemler/{sablon_id}/onayla`, `POST /tekrarlayan-islemler/{sablon_id}/atla` — *(E5)* Aylık gelir/gider şablonları (kredi kartında yalnızca gider), en eski dönemden vade bildirimi, hedef dönem bazlı onaylama/atlama, ödeme kaynağı düzenleme ve veritabanı dönem tekilliği
+### E1 — Güvenlik Sertleştirme ve Kullanıcı Profili Silme
+1. **Hız sınırı (`429`):** `/auth/token` ucuna aynı kullanıcı adı/IP ile ardışık 5 yanlış şifre gönderin. 6. denemede `429 Too Many Requests` ve `Retry-After` başlığı döner.
+2. **Güvenlik başlıkları ve JSON günlükleme:** `GET /` (ve `GET /api/`) ile hatalı (`401`/`404`) yanıtların başlıklarında `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` ve `Permissions-Policy` değerlerini kontrol edin. Sunucu konsolunda `butce.erisim` JSON satırlarının parola, token veya sorgu parametresi içermediğini gözlemleyin.
+3. **IDOR ve rol sınırları:** Kimliksiz istek (`401`), `yonetici` token'ı ile `/hesaplar` veya `/islemler` (`403`), `ayse` token'ı ile `mehmet`'e ait bir kayda erişim (`404`) doğrulayın.
+4. **Profil silme *(uygulama yorumu)*:** Yeni bir deneme kullanıcısı kaydedip Profil ekranından veya `DELETE /profil` ile profili silin. Kullanıcıya bağlı tüm kişisel veriler anında kalıcı silinir ve eski token `401` döner; diğer kullanıcıların verileri ve varsayılan kategoriler korunur. *(Bu akış, PDF E1'deki “hesap silinince tüm verinin silinmesi” maddesinin kesin PDF yorumu değil, teslim raporunda açıklanan uygulama yorumudur ve finans hesabı/kategori silmedeki 30 günlük arşivden ayrıdır.)*
+5. Ayrıntılı tehdit modeli: [outputs/IST4017_Proje5_Tehdit_Modeli.md](outputs/IST4017_Proje5_Tehdit_Modeli.md).
 
-## Test ve Doğrulama
+### E2 — Docker Compose ve GitHub Actions CI
+1. Yukarıdaki **Seçenek A** adımlarıyla `docker compose up --build -d` çalıştırın; `http://localhost:8080/islemler` adresinde `F5` yenileme yapın.
+2. `docker compose exec sunucu python -m app.tohum` ile veriyi yükleyin; `ayse` ile giriş yapıp yeni bir hesap ekleyin.
+3. `docker compose up -d --force-recreate --no-deps sunucu` ile sunucu konteyneri hacim silinmeden yeniden oluşturulduğunda eklenen hesabın kalıcı SQLite hacminde (`butce_verisi`) korunduğunu doğrulayın.
+4. **Ters vekil IP güvenliği:** `docker-compose.yml` içindeki özel `butce_agi` (`172.30.0.0/24`) ağında Nginx sabit `172.30.0.10` IP'siyle çalışır; istemciden gelen sahte `X-Forwarded-For` / `Forwarded` başlıklarını `$remote_addr` ile ezer (`$proxy_add_x_forwarded_for` kullanılmaz). Uvicorn `--proxy-headers` yalnızca `FORWARDED_ALLOW_IPS=172.30.0.10` adresine güvenir (asla `*` kullanılmaz); böylece farklı kullanıcılar hız sınırında tek IP olarak görülmez ve sahte başlıklarla limit aşılamaz. Ek bir ön yük dengeleyici/CDN kullanılırsa yalnızca o vekilin IP/CIDR aralığı Nginx'te `set_real_ip_from` ile tanımlanmalıdır.
+5. GitHub'a push veya pull request açıldığında `.github/workflows/ci.yml` sırasıyla `pytest -v`, 5 istemci birim testi, `tsc --noEmit`, `npm run build` (varsayılan + `VITE_API_URL=/api`), vekil IP ezme doğrulaması ve hacmi silmeden konteyner yeniden oluşturma (`--force-recreate`) kalıcılık testini çalıştırır.
+
+### E3 — SQL Toplamaları ve Bütçe Tekillik Kısıtı
+1. `ayse` ile giriş yapıp **Bütçeler** ekranında (veya `POST /butceler` ile) aynı ay ve aynı gider kategorisi için ikinci kez bütçe eklemeyi deneyin; DB `UniqueConstraint` `(kullanici_id, kategori_id, ay)` nedeniyle `409 Conflict` döner.
+2. **Genel Bakış** veya `GET /raporlar/aylik-kategoriler?ay=YYYY-AA` ucunu çağırın; aylık kategori toplamları SQLAlchemy `func.sum` + `group_by` ile tek SQL sorgusunda hesaplanır.
+
+### E4 — CSV Dışa ve İçe Aktarma
+1. **İşlemler / CSV** bölümünden (veya `GET /csv/disa-aktar`) mevcut kullanıcının işlemlerini `text/csv` olarak indirin; formül enjeksiyonuna karşı `=`, `+`, `-`, `@` ile başlayan hücreler kaçırılır.
+2. Örnek bir banka veya kredi kartı CSV dosyası yükleyip sütunları eşleştirin (`POST /csv/onizle`, en fazla `2 MB` ve `1000` satır; Nginx sınırı `3m`).
+3. Önizlemede satırların `aktarilabilir`, `supheli_tekrar` veya `hatali` olarak sınıflandırıldığını ve kredi kartında tür sütunu yoksa pozitif tutarların gider yorumlandığını kontrol edin.
+4. Şüpheli tekrarlar ve hatalı satırlar seçilemez (sunucu da reddeder). Geçerli satırları seçip onayladığınızda (`POST /csv/ice-aktar`) tümü tek transaction içinde atomik kaydedilir.
+
+### E5 — Aylık Tekrarlayan İşlemler
+1. `ayse` ile **Tekrarlayan İşlemler** ekranına gidin; tohumdan gelen `Aylik ev kirasi` şablonu vadesi gelmiş bildirim olarak görünür.
+2. İlgili dönem için **Onayla** (`POST /tekrarlayan-islemler/{id}/onayla`) veya finansal işlem üretmeden **Bu Dönemi Atla** (`POST /tekrarlayan-islemler/{id}/atla`) işlemini deneyin.
+3. Aynı dönem isteğini ikinci kez gönderdiğinizde DB tekillik kısıtı nedeniyle `409` döner; sonraki dönem yanlışlıkla işlenmez. Ödeme kaynağını değiştirdiğinizde geçmiş işlemler etkilenmez.
+
+## API Uç Nokta Özeti
+
+| Grup | Uç Noktalar | Yetki / Not |
+| :--- | :--- | :--- |
+| Sistem & Kimlik | `GET /`, `POST /auth/kayit`, `POST /auth/token` | Kimliksiz erişim; `/auth/token` hız sınırlı (`429`) |
+| Profil | `GET/PATCH/DELETE /profil`, `PATCH /profil/sifre`, `POST /profil/ilk-hesap` | Giriş gerekli; `DELETE /profil` (E1 yorumu, `yonetici` için `403`) |
+| Hesaplar | `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `POST /hesaplar/toplu-arsivle`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `POST /hesaplar/{hesap_id}/geri-yukle`, `GET /hesaplar/{hesap_id}/islemler` | Sadece `kullanici` (sahiplik: `404`; 30 gün arşiv) |
+| Kredi Ekstreleri | `GET/POST /kredi-ekstreleri`, `GET/PUT /kredi-ekstreleri/{ekstre_id}`, `POST /kredi-ekstreleri/{ekstre_id}/odeme`, `POST /kredi-ekstreleri/{ekstre_id}/faiz-uygula` | Sadece `kullanici` (çift sayım yok, devir faizi `"Kredi Faizi"`) |
+| Kategoriler | `GET/POST /kategoriler`, `PUT/DELETE /kategoriler/{kategori_id}`, `POST /kategoriler/{kategori_id}/geri-yukle`, `GET /kategoriler/{kategori_id}/bagli-kayitlar` | Sadece `kullanici` (30 gün arşiv, işlem geçmişi korunur) |
+| Bütçeler | `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` | Sadece `kullanici` (gider odaklı, bileşik tekillik `409`) |
+| İşlemler | `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` | Sadece `kullanici` (filtre, sayfalama `X-Toplam-Kayit`, kuruş `int`) |
+| Raporlar | `GET /raporlar/aylik-kategoriler`, `GET /raporlar/genel-bakis` | Sadece `kullanici` (E3 tek SQL toplama) |
+| CSV (E4) | `GET /csv/disa-aktar`, `POST /csv/onizle`, `POST /csv/ice-aktar` | Sadece `kullanici` (`text/csv`, `2 MB`, atomik kayıt) |
+| Tekrarlayan (E5) | `GET/POST /tekrarlayan-islemler`, `GET /tekrarlayan-islemler/vadesi-gelenler`, `PUT/DELETE /tekrarlayan-islemler/{sablon_id}`, `PATCH /tekrarlayan-islemler/{sablon_id}/durum`, `POST /tekrarlayan-islemler/{sablon_id}/onayla`, `POST /tekrarlayan-islemler/{sablon_id}/atla` | Sadece `kullanici` (dönem tekilliği `409`) |
+| Yönetim | `GET/POST /yonetim/kategoriler`, `PUT/DELETE /yonetim/kategoriler/{kategori_id}`, `POST /yonetim/kategoriler/{kategori_id}/geri-yukle`, `GET /yonetim/ozet` | Sadece `yonetici` (kişisel veri erişimi yasaktır; `DELETE` arşivler) |
+
+## Test ve Doğrulama Komutları
 
 ```powershell
-# Sunucu testleri (sunucu/ altında)
-.\.venv\Scripts\pytest.exe -v
+# Sunucu testleri (sunucu/ altinda)
+.\.venv\Scripts\python.exe -m pytest -v
 
-# İstemci oturum/paraFormat/raporYardimcilari/genelBakisYukleyici/csvYardimcilari testleri, tip denetimi ve üretim derlemesi (istemci/ altında)
+# Istemci birim testleri, tip denetimi ve uretim derlemesi (istemci/ altinda)
 node --test tests/oturumDeposu.test.mjs tests/paraFormat.test.mjs tests/raporYardimcilari.test.mjs tests/genelBakisYukleyici.test.mjs tests/csvYardimcilari.test.mjs
 npx tsc --noEmit
 npm run build
 ```
 
-## Güvenlik Sertleştirme ve Tehdit Modeli (E1)
+## Bilinen Eksikler ve Teslim Öncesi Kalan İşler
 
-- `/auth/token` hız sınırlaması (`5` başarısız deneme / `60 sn` -> `429` + `Retry-After`, sınırlı bellek LRU).
-- Tüm yanıtlarda (4xx/5xx dâhil) `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy` ve `Permissions-Policy`; HTTPS dağıtımı için `HSTS_ETKIN=true`.
-- Genel `1 MB` istek gövdesi sınırı (`/csv/onizle` için `2 MB` sınırlı okuma korunur), teknik ayrıntı sızdırmayan genel `500` yanıtı ve normal başlangıçta `INFO` seviyesinde tek işleyiciyle çalışan, gizli veri içermeyen JSON erişim günlüğü (`butce.erisim`; `uvicorn.access` başlangıçta kapatılır ve başlatma komutunda `--no-access-log` kullanılır).
-- Tehdit modeli ve E1 profil silme uygulama yorumu: [outputs/IST4017_Proje5_Tehdit_Modeli.md](outputs/IST4017_Proje5_Tehdit_Modeli.md).
-
-## Bilinen Eksikler (Aşama 8 Sonrası)
-
-- Docker Compose (`nginx` + kalıcı SQLite hacmi) ve GitHub Actions CI/CD yapılandırması ile teslim paketi Aşama 9 kapsamında eklenecektir.
-- Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.
+- Yerel geliştirme makinesinde Docker kurulu olmadığı için `docker compose up --build -d` canlı doğrulaması bu ortamda çalıştırılamamıştır.
+- GitHub Actions iş akışı (`.github/workflows/ci.yml`) push sonrasında GitHub üzerinde çalıştırılıp yeşil sonuç alınmadan canlı CI doğrulanmış sayılmaz.
+- Teslim raporu taslağı ([outputs/IST4017_Proje5_Teslim_Raporu.md](outputs/IST4017_Proje5_Teslim_Raporu.md)) ve demo senaryosu ([outputs/IST4017_Proje5_Demo_Senaryosu.md](outputs/IST4017_Proje5_Demo_Senaryosu.md)) hazırdır; **numaralı ekran görüntüleri**, ekran görüntülü **nihai PDF dışa aktarımı** ve **3–5 dakikalık sesli demo video kaydı** henüz alınmamıştır.
+- Ekip büyüklüğü ve kesin teslim tarihi Teams duyurusuna göre güncellenecektir.

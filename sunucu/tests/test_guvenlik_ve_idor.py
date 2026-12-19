@@ -6,10 +6,11 @@ import logging
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.ara_katmanlar import _JSON_HANDLER_ISARETI, gunluklemeyi_yapilandir
 from app.ayarlar import get_ayarlar
-from app.hiz_siniri import GirisHizSinirlayici
+from app.hiz_siniri import GirisHizSinirlayici, giris_hiz_sinirlayici
 from app.main import app
 from app.orm_modeller import (
     ButceDB,
@@ -599,3 +600,125 @@ def test_baslangic_gunlukleme_yapilandirmasi_tekil_ve_uvicorn_access_kapali(
         r for r in ust_kayitlar if r.name in ("butce.erisim", "uvicorn.access")
     ] == []
     assert "uvicorn_sizinti" not in tampon.getvalue()
+
+
+def test_guvenilir_nginx_vekilinde_gercek_istemci_ip_ayrimi(
+    client, tohum_kullanicilar
+):
+    """Sabit Nginx IP'si arkasındaki farklı istemciler hız sınırında tek IP sayılmaz."""
+    assert client is not None and tohum_kullanicilar is not None
+    gunluklemeyi_yapilandir()
+    erisim = logging.getLogger("butce.erisim")
+    json_isleyici = next(
+        h for h in erisim.handlers if getattr(h, _JSON_HANDLER_ISARETI, False)
+    )
+    tampon = io.StringIO()
+    sarmalanmis = ProxyHeadersMiddleware(app, trusted_hosts="172.30.0.10")
+    giris_hiz_sinirlayici.sifirla()
+    eski_akis = json_isleyici.setStream(tampon)
+    try:
+        with TestClient(sarmalanmis, client=("172.30.0.10", 54321)) as nginx_istemcisi:
+            # 1. İstemci (203.0.113.10) ayse_test için 5 hatalı deneme -> 6.'da 429.
+            for _ in range(5):
+                yanit = nginx_istemcisi.post(
+                    "/auth/token",
+                    data={"username": "ayse_test", "password": "yanlis-sifre"},
+                    headers={"X-Forwarded-For": "203.0.113.10"},
+                )
+                assert yanit.status_code == 401
+            assert (
+                nginx_istemcisi.post(
+                    "/auth/token",
+                    data={"username": "ayse_test", "password": "ayse1234"},
+                    headers={"X-Forwarded-For": "203.0.113.10"},
+                ).status_code
+                == 429
+            )
+
+            # IP-geneli limiti (20) 203.0.113.10 üzerinden doldur.
+            for i in range(15):
+                assert (
+                    nginx_istemcisi.post(
+                        "/auth/token",
+                        data={"username": f"yok_{i}", "password": "yanlis-sifre"},
+                        headers={"X-Forwarded-For": "203.0.113.10"},
+                    ).status_code
+                    == 401
+                )
+            assert (
+                nginx_istemcisi.post(
+                    "/auth/token",
+                    data={"username": "mehmet_test", "password": "mehmet12"},
+                    headers={"X-Forwarded-For": "203.0.113.10"},
+                ).status_code
+                == 429
+            )
+
+            # 2. Farklı gerçek istemci (203.0.113.20) aynı Nginx IP'sinden geldiği halde engellenmez.
+            ayse_ok = nginx_istemcisi.post(
+                "/auth/token",
+                data={"username": "ayse_test", "password": "ayse1234"},
+                headers={"X-Forwarded-For": "203.0.113.20"},
+            )
+            assert ayse_ok.status_code == 200
+            mehmet_ok = nginx_istemcisi.post(
+                "/auth/token",
+                data={"username": "mehmet_test", "password": "mehmet12"},
+                headers={"X-Forwarded-For": "203.0.113.20"},
+            )
+            assert mehmet_ok.status_code == 200
+    finally:
+        json_isleyici.setStream(eski_akis)
+        giris_hiz_sinirlayici.sifirla()
+
+    log_kayitlari = [
+        json.loads(satir)
+        for satir in tampon.getvalue().splitlines()
+        if satir.strip()
+    ]
+    ipler = {kayit["istemci_ip"] for kayit in log_kayitlari}
+    assert "203.0.113.10" in ipler
+    assert "203.0.113.20" in ipler
+    assert "172.30.0.10" not in ipler
+
+
+def test_guvenilmeyen_istemciden_sahte_x_forwarded_for_yoksayilir(
+    client, tohum_kullanicilar
+):
+    """Güvenilir listede olmayan kaynaktan gelen sahte IP başlıkları hız sınırını aşamaz."""
+    assert client is not None and tohum_kullanicilar is not None
+    gunluklemeyi_yapilandir()
+    erisim = logging.getLogger("butce.erisim")
+    json_isleyici = next(
+        h for h in erisim.handlers if getattr(h, _JSON_HANDLER_ISARETI, False)
+    )
+    tampon = io.StringIO()
+    sarmalanmis = ProxyHeadersMiddleware(app, trusted_hosts="172.30.0.10")
+    giris_hiz_sinirlayici.sifirla()
+    eski_akis = json_isleyici.setStream(tampon)
+    try:
+        with TestClient(sarmalanmis, client=("198.51.100.7", 54321)) as dis_istemci:
+            for i in range(5):
+                yanit = dis_istemci.post(
+                    "/auth/token",
+                    data={"username": "ayse_test", "password": "yanlis-sifre"},
+                    headers={"X-Forwarded-For": f"10.0.0.{i + 1}"},
+                )
+                assert yanit.status_code == 401
+            engelli = dis_istemci.post(
+                "/auth/token",
+                data={"username": "ayse_test", "password": "ayse1234"},
+                headers={"X-Forwarded-For": "10.0.0.99"},
+            )
+            assert engelli.status_code == 429
+    finally:
+        json_isleyici.setStream(eski_akis)
+        giris_hiz_sinirlayici.sifirla()
+
+    log_kayitlari = [
+        json.loads(satir)
+        for satir in tampon.getvalue().splitlines()
+        if satir.strip()
+    ]
+    assert len(log_kayitlari) == 6
+    assert {kayit["istemci_ip"] for kayit in log_kayitlari} == {"198.51.100.7"}
