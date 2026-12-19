@@ -20,6 +20,8 @@ KategoriTuru = Literal["gelir", "gider"]
 IslemTuru = Literal["gelir", "gider", "kredi_odemesi", "kredi_faizi"]
 IslemKaynagi = Literal["elle", "csv", "tekrarlayan", "kredi_odeme", "kredi_faiz"]
 OdemeTipi = Literal["asgari", "tam", "ozel"]
+CsvSatirDurumu = Literal["aktarilabilir", "supheli_tekrar", "hatali"]
+TekrarSiklik = Literal["aylik"]
 
 
 def ay_bicimini_dogrula(ay: str) -> str:
@@ -366,7 +368,7 @@ class KategoriBagliTekrarlayanOzeti(KamelModel):
     """Arşivli veya aktif kategoriye bağlı tekrarlayan işlem şablonu özeti."""
 
     id: int
-    hesap_id: int
+    hesap_id: int | None
     tutar_kurus: int
     aciklama: str
     sonraki_tarih: str
@@ -619,4 +621,200 @@ class KrediFaizDevirCikti(KamelModel):
     faiz_islemi: IslemCikti | None = None
     uygulanan_faiz_kurus: int
     devreden_borc_kurus: int
+    mesaj: str
+
+
+class CsvOnizlemeSatirCikti(KamelModel):
+    """Banka ekstresi CSV önizlemesindeki tek satırın doğrulama sonucu."""
+
+    satir_no: int
+    durum: CsvSatirDurumu
+    secilebilir_mi: bool
+    nedenler: list[str]
+    tarih: str | None = None
+    tur: KategoriTuru | None = None
+    tutar_kurus: int | None = None
+    aciklama: str = ""
+    kategori_id: int | None = None
+    kategori_adi: str | None = None
+    eslesen_islem_id: int | None = None
+    ham_tarih: str = ""
+    ham_tutar: str = ""
+    ham_tur: str = ""
+    ham_kategori: str = ""
+
+
+class CsvOnizlemeCikti(KamelModel):
+    """CSV sütun eşleştirme ve satır doğrulama önizleme yanıtı."""
+
+    hesap_id: int
+    hesap_adi: str
+    hesap_turu: HesapTuru
+    ayirici: str
+    basliklar: list[str]
+    toplam_satir: int
+    aktarilabilir_sayisi: int
+    supheli_tekrar_sayisi: int
+    hatali_sayisi: int
+    bilgi_notu: str | None = None
+    satirlar: list[CsvOnizlemeSatirCikti]
+
+
+class CsvAktarimSatirGirdi(KamelModel):
+    """Kullanıcının önizlemeden seçip onayladığı tek CSV aktarım satırı."""
+
+    satir_no: int = Field(ge=1)
+    tarih: str = Field(min_length=10, max_length=10)
+    tur: KategoriTuru
+    tutar_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+    kategori_id: int = Field(gt=0)
+    aciklama: str = Field(default="", max_length=255)
+
+    @field_validator("tarih")
+    @classmethod
+    def tarih_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+    @field_validator("aciklama")
+    @classmethod
+    def aciklama_temizle(cls, deger: str) -> str:
+        return deger.strip()
+
+
+class CsvIceAktarGirdi(KamelModel):
+    """Seçilen geçerli CSV satırlarını tek transaction'da kaydetme girdisi."""
+
+    hesap_id: int = Field(gt=0)
+    satirlar: list[CsvAktarimSatirGirdi] = Field(min_length=1, max_length=1000)
+
+
+class CsvIceAktarCikti(KamelModel):
+    """Atomik CSV içe aktarma sonucu."""
+
+    eklenen_adet: int
+    islemler: list[IslemCikti]
+    mesaj: str
+
+
+class TekrarlayanOlusturGirdi(KamelModel):
+    """Aylık tekrarlayan işlem şablonu oluşturma girdisi."""
+
+    hesap_id: int = Field(gt=0)
+    kategori_id: int = Field(gt=0)
+    tutar_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+    aciklama: str = Field(min_length=1, max_length=255)
+    baslangic_tarihi: str = Field(min_length=10, max_length=10)
+    siklik: TekrarSiklik = "aylik"
+
+    @field_validator("aciklama")
+    @classmethod
+    def aciklama_kontrol(cls, deger: str) -> str:
+        return _bosluk_temizle_ve_dogrula(deger, "Açıklama")
+
+    @field_validator("baslangic_tarihi")
+    @classmethod
+    def baslangic_tarihi_kontrol(cls, deger: str) -> str:
+        return tarih_bicimini_dogrula(deger)
+
+
+class TekrarlayanGuncelleGirdi(KamelModel):
+    """Tekrarlayan işlem şablonunu ve ödeme kaynağını güncelleme girdisi."""
+
+    hesap_id: int = Field(gt=0)
+    kategori_id: int = Field(gt=0)
+    tutar_kurus: int = Field(gt=0, le=AZAMI_TUTAR_KURUS)
+    aciklama: str = Field(min_length=1, max_length=255)
+    baslangic_tarihi: str | None = Field(default=None, min_length=10, max_length=10)
+
+    @field_validator("aciklama")
+    @classmethod
+    def aciklama_kontrol(cls, deger: str) -> str:
+        return _bosluk_temizle_ve_dogrula(deger, "Açıklama")
+
+    @field_validator("baslangic_tarihi")
+    @classmethod
+    def baslangic_tarihi_kontrol(cls, deger: str | None) -> str | None:
+        if deger is None:
+            return None
+        return tarih_bicimini_dogrula(deger)
+
+
+class TekrarlayanDurumGirdi(KamelModel):
+    """Tekrarlayan işlem şablonunu duraklatma veya etkinleştirme girdisi."""
+
+    aktif_mi: bool
+
+
+class TekrarlayanDonemIslemGirdi(KamelModel):
+    """Tekrarlayan işlem dönemi onaylama veya atlama isteği (idempotent dönem koruması)."""
+
+    donem: str = Field(min_length=7, max_length=7)
+
+    @field_validator("donem")
+    @classmethod
+    def donem_kontrol(cls, deger: str) -> str:
+        return ay_bicimini_dogrula(deger)
+
+
+class TekrarlayanCikti(KamelModel):
+    """Tekrarlayan işlem şablonu yanıt şeması."""
+
+    id: int
+    hesap_id: int | None
+    hesap_adi: str
+    hesap_turu: HesapTuru | None
+    hesap_arsivli_mi: bool
+    kategori_id: int
+    kategori_adi: str
+    kategori_turu: KategoriTuru
+    kategori_arsivli_mi: bool
+    tutar_kurus: int
+    aciklama: str
+    siklik: TekrarSiklik
+    baslangic_tarihi: str
+    sonraki_tarih: str
+    sonraki_donem: str
+    aktif_mi: bool
+    vadesi_geldi_mi: bool
+    onaylanabilir_mi: bool
+    engel_nedeni: str | None = None
+    olusturma_zamani: str
+
+
+class VadesiGelenTekrarlayanCikti(KamelModel):
+    """Vadesi gelmiş ve kullanıcı onayı bekleyen tekrarlayan işlem bildirimi."""
+
+    sablon_id: int
+    donem: str
+    vade_tarihi: str
+    hesap_id: int | None
+    hesap_adi: str
+    hesap_turu: HesapTuru | None
+    hesap_arsivli_mi: bool
+    kategori_id: int
+    kategori_adi: str
+    kategori_turu: KategoriTuru
+    kategori_arsivli_mi: bool
+    tutar_kurus: int
+    aciklama: str
+    gecikmis_donem_sayisi: int
+    onaylanabilir_mi: bool
+    atlanabilir_mi: bool
+    engel_nedeni: str | None = None
+
+
+class TekrarlayanOnayCikti(KamelModel):
+    """Tekrarlayan işlem döneminin onaylanarak kayda geçirilmesi sonucu."""
+
+    sablon: TekrarlayanCikti
+    islem: IslemCikti
+    onaylanan_donem: str
+    mesaj: str
+
+
+class TekrarlayanAtlaCikti(KamelModel):
+    """Tekrarlayan işlem döneminin finansal kayıt oluşturulmadan atlanması sonucu."""
+
+    sablon: TekrarlayanCikti
+    atlanan_donem: str
     mesaj: str

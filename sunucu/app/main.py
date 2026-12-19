@@ -13,12 +13,14 @@ from app.modeller import SaglikCikti
 from app.rotalar import (
     auth,
     butceler,
+    csv_aktarim,
     hesaplar,
     islemler,
     kategoriler,
     kredi_ekstreleri,
     profil,
     raporlar,
+    tekrarlayan_islemler,
     yonetim,
 )
 from app.sema_gecisi import sqlite_semasini_guncelle
@@ -54,7 +56,7 @@ async def yasam_dongusu(uygulama: FastAPI):
 
 app = FastAPI(
     title="IST4017 Proje 5 — Kişisel Bütçe Takibi API",
-    version="0.6.0",
+    version="0.7.0",
     lifespan=yasam_dongusu,
 )
 
@@ -65,7 +67,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Toplam-Kayit"],
+    expose_headers=["X-Toplam-Kayit", "Content-Disposition"],
 )
 
 
@@ -75,7 +77,7 @@ def kok_rota() -> SaglikCikti:
     return SaglikCikti(
         durum="hazir",
         uygulama="IST4017 Kişisel Bütçe Takibi API",
-        surum="0.6.0",
+        surum="0.7.0",
         mesaj="Kişisel Bütçe Takibi API çalışıyor",
     )
 
@@ -87,5 +89,7 @@ app.include_router(kredi_ekstreleri.router)
 app.include_router(kategoriler.router)
 app.include_router(butceler.router)
 app.include_router(islemler.router)
+app.include_router(csv_aktarim.router)
+app.include_router(tekrarlayan_islemler.router)
 app.include_router(raporlar.router)
 app.include_router(yonetim.router)

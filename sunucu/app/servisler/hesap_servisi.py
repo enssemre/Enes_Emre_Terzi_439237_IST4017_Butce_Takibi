@@ -20,7 +20,7 @@ from app.modeller import (
     TopluArsivleCikti,
     TopluArsivleGirdi,
 )
-from app.orm_modeller import HesapDB, IslemDB, KrediEkstresiDB
+from app.orm_modeller import HesapDB, IslemDB, KrediEkstresiDB, TekrarlayanIslemDB
 from app.servisler.arsiv_servisi import (
     arsiv_zamanlari_hesapla,
     suresi_dolan_arsivleri_temizle,
@@ -338,6 +338,11 @@ class HesapServisi:
             self.db.execute(
                 update(IslemDB)
                 .where(IslemDB.hesap_id == hesap.id)
+                .values(hesap_adi_anlik=veri.ad)
+            )
+            self.db.execute(
+                update(TekrarlayanIslemDB)
+                .where(TekrarlayanIslemDB.hesap_id == hesap.id)
                 .values(hesap_adi_anlik=veri.ad)
             )
         self.db.commit()

@@ -347,8 +347,47 @@ class TekrarlayanIslemDB(Base):
     kullanici: Mapped["KullaniciDB"] = relationship(
         back_populates="tekrarlayan_islemler"
     )
-    hesap: Mapped["HesapDB"] = relationship(back_populates="tekrarlayan_islemler")
+    hesap: Mapped["HesapDB | None"] = relationship(back_populates="tekrarlayan_islemler")
     kategori: Mapped["KategoriDB"] = relationship(back_populates="tekrarlayan_islemler")
     olusan_islemler: Mapped[list["IslemDB"]] = relationship(
         back_populates="tekrarlayan_islem"
+    )
+    donem_kayitlari: Mapped[list["TekrarlayanDonemKaydiDB"]] = relationship(
+        back_populates="tekrarlayan_islem", cascade="all, delete-orphan"
+    )
+
+
+class TekrarlayanDonemKaydiDB(Base):
+    """Tekrarlayan işlem şablonunun onaylanan veya atlanan dönem kayıtları (E5).
+
+    `(tekrarlayan_islem_id, donem)` bileşik UniqueConstraint'i, hem onaylanan
+    hem de işlem üretilmeden atlanan dönemler için aynı şablon ve dönemin
+    ikinci kez işlenmesini veritabanı düzeyinde engeller.
+    """
+
+    __tablename__ = "tekrarlayan_donem_kayitlari"
+    __table_args__ = (
+        UniqueConstraint(
+            "tekrarlayan_islem_id",
+            "donem",
+            name="uq_tekrarlayan_donem_kaydi",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kullanici_id: Mapped[int] = mapped_column(
+        ForeignKey("kullanicilar.id", ondelete="CASCADE")
+    )
+    tekrarlayan_islem_id: Mapped[int] = mapped_column(
+        ForeignKey("tekrarlayan_islemler.id", ondelete="CASCADE")
+    )
+    donem: Mapped[str] = mapped_column(String(7))
+    durum: Mapped[str] = mapped_column(String(20))
+    islem_id: Mapped[int | None] = mapped_column(
+        ForeignKey("islemler.id", ondelete="SET NULL"), default=None
+    )
+    olusturma_zamani: Mapped[str] = mapped_column(String(40))
+
+    tekrarlayan_islem: Mapped["TekrarlayanIslemDB"] = relationship(
+        back_populates="donem_kayitlari"
     )

@@ -342,6 +342,121 @@ export interface KrediFaizDevirYaniti {
   mesaj: string;
 }
 
+export type CsvSatirDurumu = 'aktarilabilir' | 'supheli_tekrar' | 'hatali';
+
+export interface CsvOnizlemeSatiri {
+  satirNo: number;
+  durum: CsvSatirDurumu;
+  secilebilirMi: boolean;
+  nedenler: string[];
+  tarih: string | null;
+  tur: KategoriTuru | null;
+  tutarKurus: number | null;
+  aciklama: string;
+  kategoriId: number | null;
+  kategoriAdi: string | null;
+  eslesenIslemId: number | null;
+  hamTarih: string;
+  hamTutar: string;
+  hamTur: string;
+  hamKategori: string;
+}
+
+export interface CsvOnizlemeYaniti {
+  hesapId: number;
+  hesapAdi: string;
+  hesapTuru: HesapTuru;
+  ayirici: string;
+  basliklar: string[];
+  toplamSatir: number;
+  aktarilabilirSayisi: number;
+  supheliTekrarSayisi: number;
+  hataliSayisi: number;
+  bilgiNotu: string | null;
+  satirlar: CsvOnizlemeSatiri[];
+}
+
+export interface CsvAktarimSatirGirdi {
+  satirNo: number;
+  tarih: string;
+  tur: KategoriTuru;
+  tutarKurus: number;
+  kategoriId: number;
+  aciklama: string;
+}
+
+export interface CsvIceAktarYaniti {
+  eklenenAdet: number;
+  islemler: Islem[];
+  mesaj: string;
+}
+
+export type TekrarSiklik = 'aylik';
+
+export interface TekrarlayanIslem {
+  readonly id: number;
+  hesapId: number | null;
+  hesapAdi: string;
+  hesapTuru: HesapTuru | null;
+  hesapArsivliMi: boolean;
+  kategoriId: number;
+  kategoriAdi: string;
+  kategoriTuru: KategoriTuru;
+  kategoriArsivliMi: boolean;
+  tutarKurus: number;
+  aciklama: string;
+  siklik: TekrarSiklik;
+  baslangicTarihi: string;
+  sonrakiTarih: string;
+  sonrakiDonem: string;
+  aktifMi: boolean;
+  vadesiGeldiMi: boolean;
+  onaylanabilirMi: boolean;
+  engelNedeni: string | null;
+  olusturmaZamani: string;
+}
+
+export interface VadesiGelenTekrarlayan {
+  readonly sablonId: number;
+  donem: string;
+  vadeTarihi: string;
+  hesapId: number | null;
+  hesapAdi: string;
+  hesapTuru: HesapTuru | null;
+  hesapArsivliMi: boolean;
+  kategoriId: number;
+  kategoriAdi: string;
+  kategoriTuru: KategoriTuru;
+  kategoriArsivliMi: boolean;
+  tutarKurus: number;
+  aciklama: string;
+  gecikmisDonemSayisi: number;
+  onaylanabilirMi: boolean;
+  atlanabilirMi: boolean;
+  engelNedeni: string | null;
+}
+
+export interface TekrarlayanFormGirdi {
+  hesapId: number;
+  kategoriId: number;
+  tutarKurus: number;
+  aciklama: string;
+  baslangicTarihi?: string;
+}
+
+export interface TekrarlayanOnayYaniti {
+  sablon: TekrarlayanIslem;
+  islem: Islem;
+  onaylananDonem: string;
+  mesaj: string;
+}
+
+export interface TekrarlayanAtlaYaniti {
+  sablon: TekrarlayanIslem;
+  atlananDonem: string;
+  mesaj: string;
+}
+
 export interface SaglikDurumu {
   durum: string;
   uygulama: string;

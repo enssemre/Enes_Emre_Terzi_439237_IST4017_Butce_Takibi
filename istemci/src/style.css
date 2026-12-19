@@ -534,6 +534,59 @@ button:disabled {
   display: none;
 }
 
+.basari-kutusu {
+  padding: 0.75rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #86efac;
+  background-color: #f0fdf4;
+  color: #166534;
+  margin-bottom: 0.9rem;
+  font-size: 0.92rem;
+}
+
+.bilgi-kutusu {
+  padding: 0.75rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #1e40af;
+  margin-bottom: 0.9rem;
+  font-size: 0.92rem;
+}
+
+.uyari-metni {
+  color: #b45309;
+  font-size: 0.85rem;
+  margin: 0.35rem 0 0;
+}
+
+.rozet {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rozet-basari {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.rozet-uyari {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.rozet-tehlike {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.tablo-kapsayici {
+  overflow-x: auto;
+}
+
 @media (max-width: 768px) {
   .ana-icerik {
     margin: 1rem auto;

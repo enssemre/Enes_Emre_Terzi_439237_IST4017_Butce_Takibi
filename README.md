@@ -80,7 +80,7 @@ npm run dev
 | `ayse` | `kullanici` | `ayse1234` | Örnek nakit, banka, kredi hesabı, işlem ve bütçe verisi |
 | `mehmet` | `kullanici` | `mehmet12` | İkinci kullanıcı (sahiplik ve izolasyon testleri için) |
 
-## Uygulanan Uç Noktalar (Aşama 1–2)
+## Uygulanan Uç Noktalar (Aşama 1–7)
 
 - `GET /` — API sağlık denetimi
 - `POST /auth/kayit` — Kayıt (`ad`, `soyad`, `kullanici_adi`, `sifre` — e-posta yok; isteğe bağlı ilk finans hesabı ile atomik kayıt)
@@ -94,7 +94,9 @@ npm run dev
 - `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` — Gider odaklı aylık bütçeler, `(kullanici_id, kategori_id, ay)` bileşik tekillik kısıtı (`409`)
 - `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` — Filtreli ve sayfalı (`X-Toplam-Kayit`) gelir/gider işlemleri, Türkçe ondalık tutar girişi (`12,50`) -> kuruş dönüşümü
 - `GET /raporlar/aylik-kategoriler` — *(E3)* Aylık kategori toplamlarının SQLAlchemy `func.sum` ve `group_by` ile tek SQL sorgusunda hesaplanması
-- `GET /raporlar/genel-bakis` — Genel Bakış panosu için seçili ayın gelir/gider/net/kategori dağılımı/bütçe/son 5 işlemi ile güncel nakit/banka/kredi borcu özetinin birleşik sunumu
+- `GET /raporlar/genel-bakis` — Genel Bakış panosu için seçili ayın gelir/gider/net/kategori dağılımı/bütçe/son 5 işlemi ile güncel nakit/banka/kredi borcu özetinin birleşik sunumu (vadesi gelen tekrarlayan işlem bildirimleriyle)
+- `GET /csv/disa-aktar`, `POST /csv/onizle`, `POST /csv/ice-aktar` — *(E4)* Süzgeçli `text/csv` dışa aktarma, sütun eşleştirmeli önizleme (şüpheli tekrarlar/hatalı satırlar seçilemez; kredi kartında türsüz pozitif tutar gider yorumlanır), tek veritabanı transaction'ında atomik içe aktarma
+- `GET/POST /tekrarlayan-islemler`, `GET /tekrarlayan-islemler/vadesi-gelenler`, `PUT /tekrarlayan-islemler/{sablon_id}`, `PATCH /tekrarlayan-islemler/{sablon_id}/durum`, `DELETE /tekrarlayan-islemler/{sablon_id}`, `POST /tekrarlayan-islemler/{sablon_id}/onayla`, `POST /tekrarlayan-islemler/{sablon_id}/atla` — *(E5)* Aylık gelir/gider şablonları (kredi kartında yalnızca gider), en eski dönemden vade bildirimi, hedef dönem bazlı onaylama/atlama, ödeme kaynağı düzenleme ve veritabanı dönem tekilliği
 
 ## Test ve Doğrulama
 
@@ -102,13 +104,13 @@ npm run dev
 # Sunucu testleri (sunucu/ altında)
 .\.venv\Scripts\pytest.exe -v
 
-# İstemci oturum/paraFormat/raporYardimcilari/genelBakisYukleyici testleri, tip denetimi ve üretim derlemesi (istemci/ altında)
-node --test tests/oturumDeposu.test.mjs tests/paraFormat.test.mjs tests/raporYardimcilari.test.mjs tests/genelBakisYukleyici.test.mjs
+# İstemci oturum/paraFormat/raporYardimcilari/genelBakisYukleyici/csvYardimcilari testleri, tip denetimi ve üretim derlemesi (istemci/ altında)
+node --test tests/oturumDeposu.test.mjs tests/paraFormat.test.mjs tests/raporYardimcilari.test.mjs tests/genelBakisYukleyici.test.mjs tests/csvYardimcilari.test.mjs
 npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler (Aşama 6 Sonrası)
+## Bilinen Eksikler (Aşama 7 Sonrası)
 
-- CSV dışa/içe aktarma, tekrarlayan işlemler (vade bildirimi/onay), güvenlik başlıkları/hız sınırı ve Docker/CI yapılandırması Aşama 7–9 arasında eklenecektir.
+- Güvenlik başlıkları, hız sınırı ve tehdit modeli sertleştirmesi ile Docker Compose/CI yapılandırması Aşama 8–9 arasında eklenecektir.
 - Ekip büyüklüğü ve teslim tarihi Teams duyurusu sonrasında güncellenecektir.

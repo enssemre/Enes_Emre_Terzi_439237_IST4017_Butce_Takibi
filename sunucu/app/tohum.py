@@ -17,6 +17,7 @@ from app.orm_modeller import (
     IslemDB,
     KategoriDB,
     KullaniciDB,
+    TekrarlayanIslemDB,
 )
 from app.sema_gecisi import sqlite_semasini_guncelle
 from app.veritabani import Base, SessionLocal, engine
@@ -135,6 +136,7 @@ def tohum_yukle(db: Session) -> dict[str, int]:
     eklenen_hesap = 0
     eklenen_islem = 0
     eklenen_butce = 0
+    eklenen_tekrarlayan = 0
 
     for ad, tur in VARSAYILAN_KATEGORILER:
         _, eklendi = _varsayilan_kategori_getir_veya_ekle(db, ad=ad, tur=tur)
@@ -291,6 +293,33 @@ def tohum_yukle(db: Session) -> dict[str, int]:
         )
         eklenen_butce += 1
 
+    kira_kat = kategori_haritasi[("Kira", "gider")]
+    mevcut_tekrarlayan = db.execute(
+        select(TekrarlayanIslemDB).where(
+            TekrarlayanIslemDB.kullanici_id == ayse.id,
+            TekrarlayanIslemDB.kategori_id == kira_kat.id,
+            TekrarlayanIslemDB.aciklama == "Aylik ev kirasi",
+        )
+    ).scalar_one_or_none()
+    if mevcut_tekrarlayan is None:
+        kira_tarihi = f"{bugun_ay}-05"
+        db.add(
+            TekrarlayanIslemDB(
+                kullanici_id=ayse.id,
+                hesap_id=ayse_banka.id,
+                hesap_adi_anlik=ayse_banka.ad,
+                kategori_id=kira_kat.id,
+                tutar_kurus=1_200_000,
+                aciklama="Aylik ev kirasi",
+                siklik="aylik",
+                baslangic_tarihi=kira_tarihi,
+                sonraki_tarih=kira_tarihi,
+                aktif_mi=True,
+                olusturma_zamani=_simdi_iso(),
+            )
+        )
+        eklenen_tekrarlayan += 1
+
     db.commit()
     return {
         "kullanici": eklenen_kullanici,
@@ -298,6 +327,7 @@ def tohum_yukle(db: Session) -> dict[str, int]:
         "hesap": eklenen_hesap,
         "islem": eklenen_islem,
         "butce": eklenen_butce,
+        "tekrarlayan": eklenen_tekrarlayan,
     }
 
 

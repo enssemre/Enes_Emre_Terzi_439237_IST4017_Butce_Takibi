@@ -350,6 +350,11 @@ class IslemServisi:
                 detail="Tekrarlayan işlem şablonu bulunamadı",
             )
 
+        if sablon.hesap_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Tekrarlayan şablona bağlı ödeme hesabı bulunmuyor",
+            )
         hesap = HesapServisi(self.db, self.kullanici_id).aktif_hesap_dogrula(
             sablon.hesap_id
         )

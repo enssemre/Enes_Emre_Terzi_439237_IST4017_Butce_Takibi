@@ -1,11 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { genelBakisGetir } from '../api/butceler.ts';
+import { ApiHatasi } from '../api/istemci.ts';
+import {
+  tekrarlayanAtla,
+  tekrarlayanOnayla,
+  vadesiGelenleriGetir,
+} from '../api/tekrarlayanlar.ts';
 import { ButceCubugu } from '../bilesenler/ButceCubugu.tsx';
 import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
 import { KategoriDagilimGrafigi } from '../bilesenler/KategoriDagilimGrafigi.tsx';
 import { Yukleniyor } from '../bilesenler/Yukleniyor.tsx';
 import { useOturum } from '../hooks/useOturum.ts';
+import type { VadesiGelenTekrarlayan } from '../tipler.ts';
 import {
   genelBakisYukleyiciOlustur,
   type GenelBakisDurumu,
@@ -29,9 +36,81 @@ export function BaslangicSayfasi() {
     yukleniyor: true,
     hata: null,
   }));
+  const [vadesiGelenler, setVadesiGelenler] = useState<
+    VadesiGelenTekrarlayan[]
+  >([]);
+  const [bildirimHata, setBildirimHata] = useState<string | null>(null);
+  const [bildirimBilgi, setBildirimBilgi] = useState<string | null>(null);
+  const [bildirimIslemId, setBildirimIslemId] = useState<number | null>(null);
   const yukleyiciRef = useRef<ReturnType<typeof genelBakisYukleyiciOlustur> | null>(
     null,
   );
+
+  const vadesiGelenleriYukle = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!token || kullanici?.rol !== 'kullanici') return;
+      try {
+        const liste = await vadesiGelenleriGetir(token, signal);
+        setVadesiGelenler(liste);
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    },
+    [kullanici?.rol, token],
+  );
+
+  useEffect(() => {
+    const denetleyici = new AbortController();
+    void vadesiGelenleriYukle(denetleyici.signal);
+    return () => denetleyici.abort();
+  }, [vadesiGelenleriYukle]);
+
+  async function tekrarlayanBildirimOnayla(kayit: VadesiGelenTekrarlayan) {
+    if (!token || bildirimIslemId !== null) return;
+    setBildirimHata(null);
+    setBildirimBilgi(null);
+    setBildirimIslemId(kayit.sablonId);
+    try {
+      const sonuc = await tekrarlayanOnayla(
+        kayit.sablonId,
+        kayit.donem,
+        token,
+      );
+      setBildirimBilgi(sonuc.mesaj);
+      await Promise.all([
+        vadesiGelenleriYukle(),
+        yukleyiciRef.current?.yukle(seciliAy),
+      ]);
+    } catch (err: unknown) {
+      setBildirimHata(
+        err instanceof ApiHatasi ? err.message : 'İşlem onaylanamadı.',
+      );
+    } finally {
+      setBildirimIslemId(null);
+    }
+  }
+
+  async function tekrarlayanBildirimAtla(kayit: VadesiGelenTekrarlayan) {
+    if (!token || bildirimIslemId !== null) return;
+    setBildirimHata(null);
+    setBildirimBilgi(null);
+    setBildirimIslemId(kayit.sablonId);
+    try {
+      const sonuc = await tekrarlayanAtla(
+        kayit.sablonId,
+        kayit.donem,
+        token,
+      );
+      setBildirimBilgi(sonuc.mesaj);
+      await vadesiGelenleriYukle();
+    } catch (err: unknown) {
+      setBildirimHata(
+        err instanceof ApiHatasi ? err.message : 'Dönem atlanamadı.',
+      );
+    } finally {
+      setBildirimIslemId(null);
+    }
+  }
 
   useEffect(() => {
     if (!token || kullanici?.rol !== 'kullanici') {
@@ -119,6 +198,66 @@ export function BaslangicSayfasi() {
           </button>
         </div>
       </section>
+
+      {(vadesiGelenler.length > 0 || bildirimBilgi || bildirimHata) && (
+        <section className="kart">
+          <div className="sekme-satiri">
+            <h2>
+              Vadesi Gelen Tekrarlayan İşlemler ({vadesiGelenler.length})
+            </h2>
+            <Link to="/tekrarlayan-islemler" className="dugme-ikincil">
+              Tümünü Yönet
+            </Link>
+          </div>
+          <HataMesaji mesaj={bildirimHata} />
+          {bildirimBilgi && (
+            <div className="basari-kutusu" role="status">
+              {bildirimBilgi}
+            </div>
+          )}
+          <div className="hesap-listesi">
+            {vadesiGelenler.map((kayit) => (
+              <article key={kayit.sablonId} className="alt-kart">
+                <div className="sekme-satiri">
+                  <strong>{kayit.aciklama}</strong>
+                  <span className="rozet rozet-uyari">{kayit.donem}</span>
+                </div>
+                <p className="bilgi">
+                  {kayit.vadeTarihi} · {kayit.hesapAdi} · {kayit.kategoriAdi} ·{' '}
+                  <strong>{tlBicimle(kayit.tutarKurus)}</strong>
+                </p>
+                {kayit.engelNedeni && (
+                  <p className="uyari-metni">{kayit.engelNedeni}</p>
+                )}
+                <div className="eylem-grubu" style={{ marginTop: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="dugme-ana"
+                    disabled={
+                      !kayit.onaylanabilirMi || bildirimIslemId !== null
+                    }
+                    onClick={() => void tekrarlayanBildirimOnayla(kayit)}
+                  >
+                    {bildirimIslemId === kayit.sablonId
+                      ? 'İşleniyor…'
+                      : `Onayla (${kayit.donem})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="dugme-ikincil"
+                    disabled={
+                      !kayit.atlanabilirMi || bildirimIslemId !== null
+                    }
+                    onClick={() => void tekrarlayanBildirimAtla(kayit)}
+                  >
+                    Bu Dönemi Atla
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {!durum.yukleniyor && durum.hata && (
         <section className="kart">

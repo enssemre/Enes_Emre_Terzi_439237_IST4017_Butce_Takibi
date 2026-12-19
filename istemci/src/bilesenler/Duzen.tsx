@@ -32,6 +32,7 @@ export function Duzen() {
               <>
                 <Link to="/">Genel Bakış</Link>
                 <Link to="/islemler">İşlemler</Link>
+                <Link to="/tekrarlayan-islemler">Tekrarlayanlar</Link>
                 <Link to="/hesaplar">Hesaplar</Link>
                 <Link to="/kredi-kartlari">Kredi Kartları</Link>
                 <Link to="/kategoriler">Kategoriler</Link>

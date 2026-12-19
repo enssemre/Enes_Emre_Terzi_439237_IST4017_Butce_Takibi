@@ -19,7 +19,14 @@ from app.modeller import (
     VarsayilanKategoriGirdi,
     YonetimOzetiCikti,
 )
-from app.orm_modeller import ButceDB, HesapDB, IslemDB, KategoriDB, KullaniciDB
+from app.orm_modeller import (
+    ButceDB,
+    HesapDB,
+    IslemDB,
+    KategoriDB,
+    KullaniciDB,
+    TekrarlayanIslemDB,
+)
 
 VarsayilanKategoriDurumu = Literal["tumu", "aktif", "arsiv"]
 
@@ -133,6 +140,21 @@ class YonetimServisi:
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Bağlı bütçesi bulunan varsayılan kategorinin türü değiştirilemez",
                 )
+            if veri.tur == "gelir":
+                kredi_tekrarlayan = self.db.scalar(
+                    select(TekrarlayanIslemDB.id)
+                    .join(HesapDB, HesapDB.id == TekrarlayanIslemDB.hesap_id)
+                    .where(
+                        TekrarlayanIslemDB.kategori_id == kategori.id,
+                        HesapDB.tur == "kredi",
+                    )
+                    .limit(1)
+                )
+                if kredi_tekrarlayan is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Kredi kartına bağlı tekrarlayan işlem şablonu bulunan varsayılan kategorinin türü gelire çevrilemez",
+                    )
         eski_ad = kategori.ad
         kategori.ad = veri.ad
         kategori.tur = veri.tur

@@ -5,6 +5,7 @@ import { OturumProvider } from './context/OturumContext.tsx';
 import { BaslangicSayfasi } from './sayfalar/BaslangicSayfasi.tsx';
 import { BulunamadiSayfasi } from './sayfalar/BulunamadiSayfasi.tsx';
 import { ButcelerSayfasi } from './sayfalar/ButcelerSayfasi.tsx';
+import { CsvAktarimSayfasi } from './sayfalar/CsvAktarimSayfasi.tsx';
 import { GirisSayfasi } from './sayfalar/GirisSayfasi.tsx';
 import { HesaplarSayfasi } from './sayfalar/HesaplarSayfasi.tsx';
 import { IlkKurulumSayfasi } from './sayfalar/IlkKurulumSayfasi.tsx';
@@ -14,6 +15,7 @@ import { KategorilerSayfasi } from './sayfalar/KategorilerSayfasi.tsx';
 import { KrediKartlariSayfasi } from './sayfalar/KrediKartlariSayfasi.tsx';
 import { KayitSayfasi } from './sayfalar/KayitSayfasi.tsx';
 import { ProfilSayfasi } from './sayfalar/ProfilSayfasi.tsx';
+import { TekrarlayanIslemlerSayfasi } from './sayfalar/TekrarlayanIslemlerSayfasi.tsx';
 import { YonetimPaneli } from './sayfalar/YonetimPaneli.tsx';
 
 export function App() {
@@ -83,6 +85,22 @@ export function App() {
               element={
                 <KorumaliRota roller={['kullanici']}>
                   <IslemlerSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="islemler/csv"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <CsvAktarimSayfasi />
+                </KorumaliRota>
+              }
+            />
+            <Route
+              path="tekrarlayan-islemler"
+              element={
+                <KorumaliRota roller={['kullanici']}>
+                  <TekrarlayanIslemlerSayfasi />
                 </KorumaliRota>
               }
             />

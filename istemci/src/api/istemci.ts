@@ -109,3 +109,42 @@ export async function apiDelete<TOut = void>(
   });
   return cevabiIsle<TOut>(response);
 }
+
+export async function apiPostForm<TOut>(
+  yol: string,
+  formData: FormData,
+  { signal, token }: IstekSecenekleri = {},
+): Promise<TOut> {
+  const response = await fetch(`${TABAN_URL}${yol}`, {
+    method: 'POST',
+    headers: yetkiBasligi(token),
+    body: formData,
+    signal,
+  });
+  return cevabiIsle<TOut>(response);
+}
+
+export async function apiIndir(
+  yol: string,
+  { signal, token }: IstekSecenekleri = {},
+): Promise<{ blob: Blob; dosyaAdi: string }> {
+  const response = await fetch(`${TABAN_URL}${yol}`, {
+    signal,
+    headers: yetkiBasligi(token),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    const sunucuMesaji =
+      typeof detail === 'object' && detail !== null && 'detail' in detail
+        ? typeof (detail as { detail?: unknown }).detail === 'string'
+          ? (detail as { detail: string }).detail
+          : undefined
+        : undefined;
+    throw new ApiHatasi(response.status, detail, sunucuMesaji);
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const eslesme = /filename="?([^"]+)"?/i.exec(disposition);
+  const dosyaAdi = eslesme?.[1] ?? 'islemler.csv';
+  const blob = await response.blob();
+  return { blob, dosyaAdi };
+}

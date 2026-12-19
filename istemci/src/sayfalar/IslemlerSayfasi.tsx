@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { csvDisaAktar } from '../api/csvAktarim.ts';
 import { hesaplariGetir } from '../api/hesaplar.ts';
 import { islemleriGetir, islemSil } from '../api/islemler.ts';
 import { ApiHatasi } from '../api/istemci.ts';
@@ -28,6 +29,7 @@ export function IslemlerSayfasi() {
   const [hesaplar, setHesaplar] = useState<Hesap[]>([]);
   const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
+  const [csvIndiriliyor, setCsvIndiriliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
   const verileriYukle = useCallback(
@@ -103,6 +105,40 @@ export function IslemlerSayfasi() {
     }
   }
 
+  async function disaAktarIslem() {
+    if (!token) return;
+    setHata(null);
+    setCsvIndiriliyor(true);
+    try {
+      const { blob, dosyaAdi } = await csvDisaAktar(
+        {
+          baslangic: baslangic || undefined,
+          bitis: bitis || undefined,
+          hesapId: hesapId || undefined,
+          kategoriId: kategoriId || undefined,
+          tur,
+        },
+        token,
+      );
+      const url = URL.createObjectURL(blob);
+      const baglanti = document.createElement('a');
+      baglanti.href = url;
+      baglanti.download = dosyaAdi;
+      document.body.appendChild(baglanti);
+      baglanti.click();
+      baglanti.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      setHata(
+        err instanceof ApiHatasi
+          ? err.message
+          : 'CSV dışa aktarma başarısız oldu.',
+      );
+    } finally {
+      setCsvIndiriliyor(false);
+    }
+  }
+
   const toplamSayfa = Math.max(1, Math.ceil(toplam / SAYFA_BOYUTU));
 
   return (
@@ -110,9 +146,22 @@ export function IslemlerSayfasi() {
       <section className="kart">
         <div className="sekme-satiri">
           <h1>İşlemler ({toplam})</h1>
-          <Link to="/islemler/yeni" className="baglanti-dugme">
-            Yeni İşlem Ekle
-          </Link>
+          <div className="eylem-grubu">
+            <button
+              type="button"
+              className="dugme-ikincil"
+              disabled={csvIndiriliyor}
+              onClick={() => void disaAktarIslem()}
+            >
+              {csvIndiriliyor ? 'İndiriliyor…' : 'CSV Dışa Aktar'}
+            </button>
+            <Link to="/islemler/csv" className="dugme-ikincil">
+              CSV İçe Aktar
+            </Link>
+            <Link to="/islemler/yeni" className="baglanti-dugme">
+              Yeni İşlem Ekle
+            </Link>
+          </div>
         </div>
 
         <HataMesaji mesaj={hata} />

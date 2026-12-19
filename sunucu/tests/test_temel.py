@@ -57,6 +57,7 @@ def test_tum_tablolar_ve_foreign_keys_etkin(db_oturumu):
         "butceler",
         "kredi_ekstreleri",
         "tekrarlayan_islemler",
+        "tekrarlayan_donem_kayitlari",
     }
     fk_durumu = db_oturumu.execute(text("PRAGMA foreign_keys")).scalar_one()
     assert fk_durumu == 1
@@ -311,6 +312,7 @@ def test_tohum_yukle_ve_idempotency(db_oturumu):
     assert ilk["hesap"] == 4
     assert ilk["islem"] == 4
     assert ilk["butce"] == 1
+    assert ilk["tekrarlayan"] == 1
 
     ikinci = tohum_yukle(db_oturumu)
     assert ikinci == {
@@ -319,4 +321,5 @@ def test_tohum_yukle_ve_idempotency(db_oturumu):
         "hesap": 0,
         "islem": 0,
         "butce": 0,
+        "tekrarlayan": 0,
     }
