@@ -29,8 +29,19 @@ export function IslemlerSayfasi() {
   const [hesaplar, setHesaplar] = useState<Hesap[]>([]);
   const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
+  const [siliniyorId, setSiliniyorId] = useState<number | null>(null);
   const [csvIndiriliyor, setCsvIndiriliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  const [bilgi, setBilgi] = useState<string | null>(null);
+
+  const aktifFiltreSayisi = [
+    baslangic,
+    bitis,
+    hesapId,
+    kategoriId,
+    tur,
+  ].filter(Boolean).length;
+  const aktifFiltreVar = aktifFiltreSayisi > 0;
 
   const verileriYukle = useCallback(
     async (signal?: AbortSignal) => {
@@ -78,6 +89,7 @@ export function IslemlerSayfasi() {
   }, [verileriYukle]);
 
   function filtreGuncelle(anahtar: string, deger: string) {
+    setBilgi(null);
     const yeni = new URLSearchParams(parametreler);
     if (deger) {
       yeni.set(anahtar, deger);
@@ -88,6 +100,11 @@ export function IslemlerSayfasi() {
     setParametreler(yeni);
   }
 
+  function filtreleriTemizle() {
+    setBilgi(null);
+    setParametreler({ sayfa: '1' });
+  }
+
   function sayfaDegistir(yeniSayfa: number) {
     const yeni = new URLSearchParams(parametreler);
     yeni.set('sayfa', String(yeniSayfa));
@@ -95,19 +112,25 @@ export function IslemlerSayfasi() {
   }
 
   async function silIslem(islemId: number) {
-    if (!token) return;
+    if (!token || siliniyorId !== null) return;
     setHata(null);
+    setBilgi(null);
+    setSiliniyorId(islemId);
     try {
       await islemSil(islemId, token);
+      setBilgi('İşlem silindi.');
       await verileriYukle();
     } catch (err: unknown) {
       setHata(err instanceof ApiHatasi ? err.message : 'İşlem silinemedi.');
+    } finally {
+      setSiliniyorId(null);
     }
   }
 
   async function disaAktarIslem() {
-    if (!token) return;
+    if (!token || csvIndiriliyor) return;
     setHata(null);
+    setBilgi(null);
     setCsvIndiriliyor(true);
     try {
       const { blob, dosyaAdi } = await csvDisaAktar(
@@ -128,6 +151,7 @@ export function IslemlerSayfasi() {
       baglanti.click();
       baglanti.remove();
       URL.revokeObjectURL(url);
+      setBilgi(`CSV dosyası indirildi: ${dosyaAdi}`);
     } catch (err: unknown) {
       setHata(
         err instanceof ApiHatasi
@@ -144,48 +168,56 @@ export function IslemlerSayfasi() {
   return (
     <div className="sayfa-izgarasi">
       <section className="kart">
-        <div className="sekme-satiri">
-          <h1>İşlemler ({toplam})</h1>
-          <div className="eylem-grubu">
-            <button
-              type="button"
-              className="dugme-ikincil"
-              disabled={csvIndiriliyor}
-              onClick={() => void disaAktarIslem()}
-            >
-              {csvIndiriliyor ? 'İndiriliyor…' : 'CSV Dışa Aktar'}
-            </button>
-            <Link to="/islemler/csv" className="dugme-ikincil">
-              CSV İçe Aktar
-            </Link>
-            <Link to="/islemler/yeni" className="baglanti-dugme">
-              Yeni İşlem Ekle
-            </Link>
+        <div className="islem-sayfa-ust">
+          <div>
+            <div className="islem-baslik-satiri">
+              <h1>İşlemler</h1>
+              <span className="rozet">{toplam} kayıt</span>
+            </div>
+            <p className="bilgi">
+              Gelir, gider, kredi ödemesi ve faiz hareketlerinizi tarih aralığı,
+              hesap, kategori ve türe göre filtreleyip yönetebilirsiniz.
+            </p>
           </div>
+          <Link to="/islemler/yeni" className="baglanti-dugme islem-ekle-dugme">
+            + Yeni İşlem Ekle
+          </Link>
         </div>
 
-        <HataMesaji mesaj={hata} />
+        <div
+          className="islem-filtre-cubugu"
+          role="search"
+          aria-label="İşlem filtreleri"
+        >
+          <div
+            className="tarih-aralik-kompakt"
+            role="group"
+            aria-label="Tarih aralığı"
+          >
+            <label className="islem-filtre-alan">
+              <span>Başlangıç</span>
+              <input
+                type="date"
+                className={baslangic ? 'filtre-aktif' : undefined}
+                value={baslangic}
+                onChange={(e) => filtreGuncelle('baslangic', e.target.value)}
+              />
+            </label>
+            <label className="islem-filtre-alan">
+              <span>Bitiş</span>
+              <input
+                type="date"
+                className={bitis ? 'filtre-aktif' : undefined}
+                value={bitis}
+                onChange={(e) => filtreGuncelle('bitis', e.target.value)}
+              />
+            </label>
+          </div>
 
-        <div className="form-satiri">
-          <label className="form-alani">
-            <span>Başlangıç</span>
-            <input
-              type="date"
-              value={baslangic}
-              onChange={(e) => filtreGuncelle('baslangic', e.target.value)}
-            />
-          </label>
-          <label className="form-alani">
-            <span>Bitiş</span>
-            <input
-              type="date"
-              value={bitis}
-              onChange={(e) => filtreGuncelle('bitis', e.target.value)}
-            />
-          </label>
-          <label className="form-alani">
+          <label className="islem-filtre-alan">
             <span>Hesap</span>
             <select
+              className={hesapId ? 'filtre-aktif' : undefined}
               value={hesapId}
               onChange={(e) => filtreGuncelle('hesapId', e.target.value)}
             >
@@ -197,23 +229,27 @@ export function IslemlerSayfasi() {
               ))}
             </select>
           </label>
-          <label className="form-alani">
+
+          <label className="islem-filtre-alan">
             <span>Kategori</span>
             <select
+              className={kategoriId ? 'filtre-aktif' : undefined}
               value={kategoriId}
               onChange={(e) => filtreGuncelle('kategoriId', e.target.value)}
             >
               <option value="">Tümü</option>
               {kategoriler.map((k) => (
                 <option key={k.id} value={k.id}>
-                  {k.ad} ({k.tur})
+                  {k.ad} ({k.tur === 'gelir' ? 'Gelir' : 'Gider'})
                 </option>
               ))}
             </select>
           </label>
-          <label className="form-alani">
+
+          <label className="islem-filtre-alan">
             <span>Tür</span>
             <select
+              className={tur ? 'filtre-aktif' : undefined}
               value={tur}
               onChange={(e) => filtreGuncelle('tur', e.target.value)}
             >
@@ -224,25 +260,65 @@ export function IslemlerSayfasi() {
               <option value="kredi_faizi">Kredi Faizi</option>
             </select>
           </label>
+
+          <div className="islem-filtre-eylem">
+            <button
+              type="button"
+              className="dugme-ikincil"
+              disabled={!aktifFiltreVar}
+              onClick={filtreleriTemizle}
+            >
+              {aktifFiltreVar
+                ? `Süzgeçleri Temizle (${aktifFiltreSayisi})`
+                : 'Süzgeçleri Temizle'}
+            </button>
+          </div>
         </div>
 
-        {yukleniyor ? (
-          <Yukleniyor mesaj="İşlemler yükleniyor…" />
-        ) : (
-          <IslemListesi islemler={islemler} onSil={silIslem} />
+        {hata && (
+          <div className="islem-bildirim-alani">
+            <HataMesaji mesaj={hata} />
+            <button
+              type="button"
+              className="dugme-ikincil dugme-kucuk"
+              onClick={() => void verileriYukle()}
+            >
+              Tekrar Dene
+            </button>
+          </div>
         )}
 
-        <div className="sekme-satiri" style={{ marginTop: '1rem', marginBottom: 0 }}>
+        {bilgi && (
+          <p className="basari-kutusu islem-bildirim-bosluk" role="status">
+            {bilgi}
+          </p>
+        )}
+
+        <div className="islem-gecmisi-alani">
+          {yukleniyor ? (
+            <Yukleniyor mesaj="İşlemler yükleniyor…" />
+          ) : (
+            <IslemListesi
+              islemler={islemler}
+              onSil={silIslem}
+              siliniyorId={siliniyorId}
+              aktifFiltreVar={aktifFiltreVar}
+              onFiltreleriTemizle={filtreleriTemizle}
+            />
+          )}
+        </div>
+
+        <nav className="sayfalama-cubugu" aria-label="İşlem sayfaları">
           <button
             type="button"
             className="dugme-ikincil"
             disabled={sayfa <= 1}
             onClick={() => sayfaDegistir(sayfa - 1)}
           >
-            Önceki
+            ← Önceki
           </button>
           <span className="bilgi">
-            Sayfa {sayfa} / {toplamSayfa}
+            Sayfa <strong>{sayfa}</strong> / {toplamSayfa} · {toplam} kayıt
           </span>
           <button
             type="button"
@@ -250,8 +326,37 @@ export function IslemlerSayfasi() {
             disabled={sayfa >= toplamSayfa}
             onClick={() => sayfaDegistir(sayfa + 1)}
           >
-            Sonraki
+            Sonraki →
           </button>
+        </nav>
+      </section>
+
+      <section className="kart csv-alt-kart">
+        <div className="csv-alt-satir">
+          <div>
+            <h2>CSV Dışa / İçe Aktarma</h2>
+            <p className="bilgi">
+              {aktifFiltreVar
+                ? 'Dışa aktarma işlemi seçili süzgeçlere göre CSV dosyası indirir; banka veya kredi kartı ekstrenizi toplu aktarabilirsiniz.'
+                : 'Tüm işlemlerinizi CSV olarak indirebilir veya banka/kredi kartı ekstrenizi önizleyerek toplu içe aktarabilirsiniz.'}
+            </p>
+          </div>
+          <div className="eylem-grubu">
+            <button
+              type="button"
+              className="dugme-ikincil"
+              disabled={csvIndiriliyor}
+              onClick={() => void disaAktarIslem()}
+            >
+              {csvIndiriliyor ? 'İndiriliyor…' : 'CSV Dışa Aktar'}
+            </button>
+            <Link
+              to="/islemler/csv"
+              className="dugme-ikincil baglanti-ikincil"
+            >
+              CSV İçe Aktar
+            </Link>
+          </div>
         </div>
       </section>
     </div>

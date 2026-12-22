@@ -21,12 +21,13 @@ interface KrediEkstreFormuProps {
     asgariOdemeKurus: number;
     sonOdemeTarihi: string;
     aylikFaizOraniBp: number;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onIptal: () => void;
 }
 
 function bugununAyi(): string {
-  return new Date().toISOString().slice(0, 7);
+  const simdi = new Date();
+  return `${simdi.getFullYear()}-${String(simdi.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function varsayilanSonOdemeTarihi(ay: string): string {
@@ -45,10 +46,10 @@ export function KrediEkstreFormu({
   const [krediHesapId, setKrediHesapId] = useState<string>(
     seciliKartId ? String(seciliKartId) : String(krediKartlari[0]?.id ?? ''),
   );
-  const [donem, setDonem] = useState(bugununAyi());
+  const [donem, setDonem] = useState(bugununAyi);
   const [ekstreBorcuMetin, setEkstreBorcuMetin] = useState('');
   const [asgariOdemeMetin, setAsgariOdemeMetin] = useState('');
-  const [sonOdemeTarihi, setSonOdemeTarihi] = useState(
+  const [sonOdemeTarihi, setSonOdemeTarihi] = useState(() =>
     varsayilanSonOdemeTarihi(bugununAyi()),
   );
   const [faizOraniMetin, setFaizOraniMetin] = useState('3,00');
@@ -67,16 +68,14 @@ export function KrediEkstreFormu({
     }
 
     const guncelAy = bugununAyi();
-    setKrediHesapId(
-      seciliKartId ? String(seciliKartId) : String(krediKartlari[0]?.id ?? ''),
-    );
+    setKrediHesapId(seciliKartId ? String(seciliKartId) : '');
     setDonem(guncelAy);
     setEkstreBorcuMetin('');
     setAsgariOdemeMetin('');
     setSonOdemeTarihi(varsayilanSonOdemeTarihi(guncelAy));
     setFaizOraniMetin('3,00');
     setFormHatasi(null);
-  }, [duzenlenen, krediKartlari, seciliKartId]);
+  }, [duzenlenen, seciliKartId]);
 
   const finansalAlanlarKilitli = Boolean(duzenlenen?.faizUygulandiMi);
   const seciliKart = krediKartlari.find(
@@ -88,6 +87,7 @@ export function KrediEkstreFormu({
 
   async function gonder(olay: FormEvent) {
     olay.preventDefault();
+    if (gonderiliyor) return;
     setFormHatasi(null);
 
     const hesapId = Number(krediHesapId);
@@ -106,7 +106,9 @@ export function KrediEkstreFormu({
 
     const ekstreBorcuKurus = sifirVeyaPozitifKurusaCevir(ekstreBorcuMetin);
     if (ekstreBorcuKurus === null) {
-      setFormHatasi('Ekstre borcunu geçerli Türkçe ondalık biçiminde girin (ör. 2500,00).');
+      setFormHatasi(
+        'Ekstre borcunu geçerli Türkçe ondalık biçiminde girin (ör. 2500,00).',
+      );
       return;
     }
     if (
@@ -124,7 +126,9 @@ export function KrediEkstreFormu({
 
     const asgariOdemeKurus = sifirVeyaPozitifKurusaCevir(asgariOdemeMetin);
     if (asgariOdemeKurus === null) {
-      setFormHatasi('Asgari ödeme tutarını geçerli Türkçe ondalık biçiminde girin (ör. 500,00).');
+      setFormHatasi(
+        'Asgari ödeme tutarını geçerli Türkçe ondalık biçiminde girin (ör. 500,00).',
+      );
       return;
     }
     if (asgariOdemeKurus > ekstreBorcuKurus) {
@@ -134,11 +138,13 @@ export function KrediEkstreFormu({
 
     const aylikFaizOraniBp = faizOraniBpCevir(faizOraniMetin);
     if (aylikFaizOraniBp === null) {
-      setFormHatasi('Aylık faiz oranını %0,00 ile %100,00 arasında girin (ör. 3,50).');
+      setFormHatasi(
+        'Aylık faiz oranını %0,00 ile %100,00 arasında girin (ör. 3,50).',
+      );
       return;
     }
 
-    await onKaydet({
+    const basarili = await onKaydet({
       krediHesapId: hesapId,
       donem: donem.trim(),
       ekstreBorcuKurus,
@@ -147,17 +153,21 @@ export function KrediEkstreFormu({
       aylikFaizOraniBp,
     });
 
-    if (!duzenlenen) {
+    if (basarili && !duzenlenen) {
       setEkstreBorcuMetin('');
       setAsgariOdemeMetin('');
     }
   }
 
   return (
-    <form className="form-yigini" onSubmit={(e) => void gonder(e)}>
-      {formHatasi && <div className="hata-kutusu">{formHatasi}</div>}
+    <form className="kredi-form-kutu" onSubmit={(e) => void gonder(e)}>
+      {formHatasi && (
+        <div className="hata-kutusu" role="alert">
+          {formHatasi}
+        </div>
+      )}
       {seciliKart && !finansalAlanlarKilitli && (
-        <p className="bilgi">
+        <p className="bilgi kredi-form-notu">
           İzin verilen azami ekstre borcu:{' '}
           <strong>{tlBicimle(azamiEkstreBorcu ?? 0)}</strong>
           {sonDevredenBorcKurus > 0 &&
@@ -166,16 +176,16 @@ export function KrediEkstreFormu({
         </p>
       )}
       {duzenlenen?.faizUygulandiMi && (
-        <div className="onay-kutusu">
-          Bu ekstre faizle sonraki döneme devrettiği için ekstre borcu
-          ({tlBicimle(duzenlenen.ekstreBorcuKurus)}), asgari ödeme ve faiz oranı
+        <div className="onay-kutusu" role="status">
+          Bu ekstre faizle sonraki döneme devrettiği için ekstre borcu (
+          {tlBicimle(duzenlenen.ekstreBorcuKurus)}), asgari ödeme ve faiz oranı
           kilitlidir; yalnızca son ödeme tarihi güncellenebilir.
         </div>
       )}
 
-      <div className="form-satiri">
-        <label className="form-alani">
-          Kredi Kartı
+      <div className="kredi-ekstre-form-izgara">
+        <label className="islem-filtre-alan">
+          <span>Kredi Kartı</span>
           <select
             value={krediHesapId}
             disabled={Boolean(duzenlenen)}
@@ -183,14 +193,14 @@ export function KrediEkstreFormu({
           >
             {krediKartlari.map((kart) => (
               <option key={kart.id} value={kart.id}>
-                {kart.ad} (Güncel borç: {tlBicimle(kart.borcKurus)})
+                {kart.ad} (Borç: {tlBicimle(kart.borcKurus)})
               </option>
             ))}
           </select>
         </label>
 
-        <label className="form-alani">
-          Dönem (YYYY-AA)
+        <label className="islem-filtre-alan">
+          <span>Dönem (YYYY-AA)</span>
           <input
             type="month"
             value={donem}
@@ -200,8 +210,8 @@ export function KrediEkstreFormu({
           />
         </label>
 
-        <label className="form-alani">
-          Son Ödeme Tarihi
+        <label className="islem-filtre-alan">
+          <span>Son Ödeme Tarihi</span>
           <input
             type="date"
             value={sonOdemeTarihi}
@@ -209,11 +219,9 @@ export function KrediEkstreFormu({
             required
           />
         </label>
-      </div>
 
-      <div className="form-satiri">
-        <label className="form-alani">
-          Ekstre Borcu (TL)
+        <label className="islem-filtre-alan">
+          <span>Ekstre Borcu (TL)</span>
           <input
             type="text"
             inputMode="decimal"
@@ -225,8 +233,8 @@ export function KrediEkstreFormu({
           />
         </label>
 
-        <label className="form-alani">
-          Asgari Ödeme (TL)
+        <label className="islem-filtre-alan">
+          <span>Asgari Ödeme (TL)</span>
           <input
             type="text"
             inputMode="decimal"
@@ -238,8 +246,8 @@ export function KrediEkstreFormu({
           />
         </label>
 
-        <label className="form-alani">
-          Aylık Faiz Oranı (%)
+        <label className="islem-filtre-alan">
+          <span>Aylık Faiz Oranı (%)</span>
           <input
             type="text"
             inputMode="decimal"
@@ -252,7 +260,7 @@ export function KrediEkstreFormu({
         </label>
       </div>
 
-      <div className="eylem-grubu">
+      <div className="tekrarlayan-form-eylem">
         <button type="submit" className="dugme-ana" disabled={gonderiliyor}>
           {gonderiliyor
             ? 'Kaydediliyor…'
@@ -260,11 +268,14 @@ export function KrediEkstreFormu({
               ? 'Ekstreyi Güncelle'
               : 'Ekstreyi Kaydet'}
         </button>
-        {duzenlenen && (
-          <button type="button" className="dugme-ikincil" onClick={onIptal}>
-            Vazgeç
-          </button>
-        )}
+        <button
+          type="button"
+          className="dugme-ikincil"
+          disabled={gonderiliyor}
+          onClick={onIptal}
+        >
+          Vazgeç
+        </button>
       </div>
     </form>
   );

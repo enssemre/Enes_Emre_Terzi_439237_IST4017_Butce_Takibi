@@ -2,7 +2,7 @@
 
 Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
 
-> **Mevcut Durum (Aşama 9):** Çekirdek özellikler ve **E1–E5** ek puan kapsamının kod/yapılandırma dosyaları tamamlanmıştır. Docker Compose (`nginx` + kalıcı SQLite hacmi), GitHub Actions CI iş akışı, teslim raporu taslağı ve demo senaryosu eklenmiştir. **Kalan teslim adımları:** GitHub'a push sonrası canlı GitHub Actions/Docker doğrulaması, ekran görüntüleri, final PDF (ekran görüntülü) ve sesli demo kaydı henüz tamamlanmamıştır.
+> **Mevcut Durum (Teslim Kapanışı — Aşama 9 + Arayüz Düzenlemeleri):** Çekirdek özellikler, **E1–E5** ek puan kapsamı, Docker Compose (`nginx` + kalıcı SQLite hacmi), GitHub Actions CI iş akışı ve tüm web arayüzü düzenlemeleri tamamlanmıştır. Aşama 9 commit'i (`2f1971d`) üzerinde GitHub Actions #1 (pytest, istemci test/build, canlı Docker smoke ve kalıcılık testleri) yeşil sonuç vermiştir. Yeni arayüz düzenlemelerini içeren kapanış commit'i için GitHub Actions doğrulaması push sonrasında yapılacaktır. **Kalan teslim adımları:** numaralı ekran görüntüleri (Şekil 1–8), ekran görüntülü nihai PDF, 3–5 dakikalık sesli demo kaydı, öğrenci YZ kullanım beyanı onayı ve Teams ekip/tarih bilgisidir.
 
 ## Teknoloji Yığını ve Araç Sürümleri
 
@@ -175,7 +175,7 @@ Tohum betiği idempotenttir; her rolden örnek kullanıcı, 10 varsayılan kateg
 
 ### E4 — CSV Dışa ve İçe Aktarma
 1. **İşlemler / CSV** bölümünden (veya `GET /csv/disa-aktar`) mevcut kullanıcının işlemlerini `text/csv` olarak indirin; formül enjeksiyonuna karşı `=`, `+`, `-`, `@` ile başlayan hücreler kaçırılır.
-2. Örnek bir banka veya kredi kartı CSV dosyası yükleyip sütunları eşleştirin (`POST /csv/onizle`, en fazla `2 MB` ve `1000` satır; Nginx sınırı `3m`).
+2. Örnek bir banka veya kredi kartı CSV dosyası yükleyip sütunları eşleştirin (`POST /csv/onizle`, en fazla `2 MB` ve `1000` satır; istemcide bellek öncesi `2 MB` ön kontrolü ve Nginx sınırı `3m` bulunur). Türkçe etiketler (`Nakit`, `Banka`, `Kredi Kartı`, `Gelir`, `Gider`) kullanılır.
 3. Önizlemede satırların `aktarilabilir`, `supheli_tekrar` veya `hatali` olarak sınıflandırıldığını ve kredi kartında tür sütunu yoksa pozitif tutarların gider yorumlandığını kontrol edin.
 4. Şüpheli tekrarlar ve hatalı satırlar seçilemez (sunucu da reddeder). Geçerli satırları seçip onayladığınızda (`POST /csv/ice-aktar`) tümü tek transaction içinde atomik kaydedilir.
 
@@ -215,6 +215,6 @@ npm run build
 ## Bilinen Eksikler ve Teslim Öncesi Kalan İşler
 
 - Yerel geliştirme makinesinde Docker kurulu olmadığı için `docker compose up --build -d` canlı doğrulaması bu ortamda çalıştırılamamıştır.
-- GitHub Actions iş akışı (`.github/workflows/ci.yml`) push sonrasında GitHub üzerinde çalıştırılıp yeşil sonuç alınmadan canlı CI doğrulanmış sayılmaz.
-- Teslim raporu taslağı ([outputs/IST4017_Proje5_Teslim_Raporu.md](outputs/IST4017_Proje5_Teslim_Raporu.md)) ve demo senaryosu ([outputs/IST4017_Proje5_Demo_Senaryosu.md](outputs/IST4017_Proje5_Demo_Senaryosu.md)) hazırdır; **numaralı ekran görüntüleri**, ekran görüntülü **nihai PDF dışa aktarımı** ve **3–5 dakikalık sesli demo video kaydı** henüz alınmamıştır.
+- Aşama 9 commit'i (`2f1971d`) için GitHub Actions iş akışı (`.github/workflows/ci.yml`) ve canlı Docker Compose smoke/kalıcılık testleri yeşil sonuç vermiştir. Arayüz düzenlemelerini içeren yeni kapanış commit'i için GitHub Actions koşusu push sonrasında ayrıca doğrulanmalıdır.
+- Teslim raporu taslağı ([outputs/IST4017_Proje5_Teslim_Raporu.md](outputs/IST4017_Proje5_Teslim_Raporu.md)) ve demo senaryosu ([outputs/IST4017_Proje5_Demo_Senaryosu.md](outputs/IST4017_Proje5_Demo_Senaryosu.md)) hazırdır; **numaralı ekran görüntüleri (Şekil 1–8)**, ekran görüntülü **nihai PDF dışa aktarımı**, **3–5 dakikalık sesli demo video kaydı** ve öğrenci YZ kullanım beyanı onayı henüz tamamlanmamıştır.
 - Ekip büyüklüğü ve kesin teslim tarihi Teams duyurusuna göre güncellenecektir.

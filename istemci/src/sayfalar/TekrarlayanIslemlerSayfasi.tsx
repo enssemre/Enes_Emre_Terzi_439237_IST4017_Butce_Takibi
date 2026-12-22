@@ -25,6 +25,18 @@ import type {
 } from '../tipler.ts';
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
 
+function kategoriTuruEtiketi(tur: 'gelir' | 'gider'): string {
+  return tur === 'gelir' ? 'Gelir' : 'Gider';
+}
+
+function bugunTarih(): string {
+  const simdi = new Date();
+  const yil = simdi.getFullYear();
+  const ay = String(simdi.getMonth() + 1).padStart(2, '0');
+  const gun = String(simdi.getDate()).padStart(2, '0');
+  return `${yil}-${ay}-${gun}`;
+}
+
 export function TekrarlayanIslemlerSayfasi() {
   const { token } = useOturum();
 
@@ -42,6 +54,11 @@ export function TekrarlayanIslemlerSayfasi() {
   const [yukleniyor, setYukleniyor] = useState(true);
   const [kaydetYukleniyor, setKaydetYukleniyor] = useState(false);
   const [islemSuruyor, setIslemSuruyor] = useState<number | null>(null);
+  const [durumGuncelleniyorId, setDurumGuncelleniyorId] = useState<
+    number | null
+  >(null);
+  const [silmeOnayId, setSilmeOnayId] = useState<number | null>(null);
+  const [siliniyorId, setSiliniyorId] = useState<number | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [bilgiMesaji, setBilgiMesaji] = useState<string | null>(null);
 
@@ -87,7 +104,7 @@ export function TekrarlayanIslemlerSayfasi() {
   }, [verileriYukle]);
 
   async function sablonKaydet(girdi: TekrarlayanFormGirdi) {
-    if (!token) return;
+    if (!token || kaydetYukleniyor) return;
     setHata(null);
     setBilgiMesaji(null);
     setKaydetYukleniyor(true);
@@ -100,8 +117,7 @@ export function TekrarlayanIslemlerSayfasi() {
         await tekrarlayanOlustur(
           {
             ...girdi,
-            baslangicTarihi:
-              girdi.baslangicTarihi ?? new Date().toISOString().slice(0, 10),
+            baslangicTarihi: girdi.baslangicTarihi ?? bugunTarih(),
           },
           token,
         );
@@ -166,9 +182,10 @@ export function TekrarlayanIslemlerSayfasi() {
   }
 
   async function durumDegistir(sablon: TekrarlayanIslem) {
-    if (!token) return;
+    if (!token || durumGuncelleniyorId !== null) return;
     setHata(null);
     setBilgiMesaji(null);
+    setDurumGuncelleniyorId(sablon.id);
     try {
       await tekrarlayanDurumGuncelle(sablon.id, !sablon.aktifMi, token);
       await verileriYukle();
@@ -178,230 +195,367 @@ export function TekrarlayanIslemlerSayfasi() {
           ? err.message
           : 'Şablon durumu güncellenemedi.',
       );
+    } finally {
+      setDurumGuncelleniyorId(null);
     }
   }
 
   async function silIslem(sablonId: number) {
-    if (!token) return;
+    if (!token || siliniyorId !== null) return;
     setHata(null);
     setBilgiMesaji(null);
+    setSiliniyorId(sablonId);
     try {
       await tekrarlayanSil(sablonId, token);
       if (duzenlenen?.id === sablonId) {
         setDuzenlenen(null);
       }
+      setSilmeOnayId(null);
       setBilgiMesaji('Tekrarlayan şablon silindi; geçmiş işlemler korundu.');
       await verileriYukle();
     } catch (err: unknown) {
       setHata(
         err instanceof ApiHatasi ? err.message : 'Şablon silinemedi.',
       );
+    } finally {
+      setSiliniyorId(null);
     }
+  }
+
+  function duzenleSec(sablon: TekrarlayanIslem) {
+    setSilmeOnayId(null);
+    setDuzenlenen(sablon);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   return (
     <div className="sayfa-izgarasi">
       <section className="kart">
-        <div className="sekme-satiri">
+        <div className="islem-sayfa-ust">
           <div>
-            <h1>Tekrarlayan İşlemler (E5)</h1>
+            <div className="islem-baslik-satiri">
+              <h1>Tekrarlayan İşlemler</h1>
+              <span className="rozet">E5</span>
+            </div>
             <p className="bilgi">
-              Kira, abonelik veya düzenli gelir şablonları vadesi geldiğinde
-              onayınıza sunulur. Yalnızca siz onaylayınca işlem kayda geçer;
-              gerektiğinde ödeme kaynağını değiştirebilir veya dönemi
+              Kira, abonelik veya düzenli gelir şablonlarınızı buradan
+              oluşturabilir; vadesi gelen dönemleri onaylayabilir ya da
               atlayabilirsiniz.
             </p>
           </div>
         </div>
 
-        <HataMesaji mesaj={hata} />
+        {hata && (
+          <div className="islem-bildirim-alani">
+            <HataMesaji mesaj={hata} />
+            <button
+              type="button"
+              className="dugme-ikincil dugme-kucuk"
+              onClick={() => void verileriYukle()}
+            >
+              Tekrar Dene
+            </button>
+          </div>
+        )}
+
         {bilgiMesaji && (
-          <div className="basari-kutusu" role="status">
+          <div className="basari-kutusu islem-bildirim-bosluk" role="status">
             {bilgiMesaji}
           </div>
         )}
 
-        <h2>Onay Bekleyen Bildirimler ({vadesiGelenler.length})</h2>
-        {yukleniyor ? (
-          <Yukleniyor mesaj="Vadesi gelen işlemler kontrol ediliyor…" />
-        ) : vadesiGelenler.length === 0 ? (
-          <p className="bilgi">Onay bekleyen vadesi gelmiş işlem bulunmuyor.</p>
-        ) : (
-          <div className="hesap-listesi" style={{ marginTop: '0.75rem' }}>
-            {vadesiGelenler.map((kayit) => (
-              <article key={kayit.sablonId} className="alt-kart">
-                <div className="sekme-satiri">
-                  <strong>{kayit.aciklama}</strong>
-                  <span className="rozet rozet-uyari">{kayit.donem}</span>
-                </div>
-                <p className="bilgi">
-                  Vade: {kayit.vadeTarihi} · {kayit.hesapAdi} ·{' '}
-                  {kayit.kategoriAdi} ({kayit.kategoriTuru})
-                </p>
-                <p
-                  className={
-                    kayit.kategoriTuru === 'gelir'
-                      ? 'metin-basari'
-                      : 'metin-tehlike'
-                  }
-                  style={{ fontWeight: 700, fontSize: '1.05rem' }}
-                >
-                  {tlBicimle(kayit.tutarKurus)}
-                </p>
-                {kayit.gecikmisDonemSayisi > 1 && (
-                  <p className="bilgi">
-                    Toplam {kayit.gecikmisDonemSayisi} gecikmiş dönem var; en
-                    eski dönem ({kayit.donem}) işleniyor.
-                  </p>
-                )}
-                {kayit.engelNedeni && (
-                  <p className="uyari-metni">{kayit.engelNedeni}</p>
-                )}
-                <div className="eylem-grubu" style={{ marginTop: '0.65rem' }}>
-                  <button
-                    type="button"
-                    className="dugme-ana"
-                    disabled={
-                      !kayit.onaylanabilirMi || islemSuruyor !== null
-                    }
-                    onClick={() => void onaylaIslem(kayit)}
-                  >
-                    {islemSuruyor === kayit.sablonId
-                      ? 'İşleniyor…'
-                      : `Onayla (${kayit.donem})`}
-                  </button>
-                  <button
-                    type="button"
-                    className="dugme-ikincil"
-                    disabled={
-                      !kayit.atlanabilirMi || islemSuruyor !== null
-                    }
-                    onClick={() => void atlaIslem(kayit)}
-                  >
-                    Bu Dönemi Atla
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="kart">
-        <h2>
-          {duzenlenen
-            ? `Şablonu Düzenle: ${duzenlenen.aciklama}`
-            : 'Yeni Tekrarlayan İşlem Şablonu'}
-        </h2>
-        <TekrarlayanFormu
-          hesaplar={hesaplar}
-          kategoriler={kategoriler}
-          duzenlenen={duzenlenen}
-          kaydetYukleniyor={kaydetYukleniyor}
-          onKaydet={sablonKaydet}
-          onIptal={() => setDuzenlenen(null)}
-        />
-      </section>
-
-      <section className="kart">
-        <div className="sekme-satiri">
-          <h2>Şablonlar ({sablonlar.length})</h2>
-          <div className="eylem-grubu">
-            {(['tumu', 'aktif', 'pasif'] as const).map((secenek) => (
-              <button
-                key={secenek}
-                type="button"
-                className={
-                  durumFiltre === secenek ? 'dugme-ana' : 'dugme-ikincil'
-                }
-                onClick={() => setDurumFiltre(secenek)}
-              >
-                {secenek === 'tumu'
-                  ? 'Tümü'
-                  : secenek === 'aktif'
-                    ? 'Aktif'
-                    : 'Duraklatılan'}
-              </button>
-            ))}
-          </div>
+        <div className="tekrarlayan-form-bolumu">
+          <h2 className="tekrarlayan-alt-baslik">
+            {duzenlenen
+              ? `Şablonu Düzenle: ${duzenlenen.aciklama}`
+              : 'Tekrarlayan İşlem Oluştur'}
+          </h2>
+          <TekrarlayanFormu
+            hesaplar={hesaplar}
+            kategoriler={kategoriler}
+            duzenlenen={duzenlenen}
+            kaydetYukleniyor={kaydetYukleniyor}
+            onKaydet={sablonKaydet}
+            onIptal={() => setDuzenlenen(null)}
+          />
         </div>
+      </section>
 
-        {sablonlar.length === 0 ? (
-          <p className="bilgi">Henüz tekrarlayan işlem şablonunuz yok.</p>
-        ) : (
-          <div className="tablo-kapsayici">
-            <table className="rapor-tablo">
-              <thead>
-                <tr>
-                  <th>Açıklama</th>
-                  <th>Ödeme Kaynağı</th>
-                  <th>Kategori</th>
-                  <th>Tutar</th>
-                  <th>Sıradaki Vade</th>
-                  <th>Durum</th>
-                  <th>İşlemler</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sablonlar.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <strong>{s.aciklama}</strong>
-                      {s.engelNedeni && (
-                        <div className="uyari-metni">{s.engelNedeni}</div>
-                      )}
-                    </td>
-                    <td>{s.hesapAdi}</td>
-                    <td>
-                      {s.kategoriAdi} ({s.kategoriTuru})
-                    </td>
-                    <td>{tlBicimle(s.tutarKurus)}</td>
-                    <td>{s.sonrakiTarih}</td>
-                    <td>
+      <div className="iki-sutun-izgara tekrarlayan-iki-sutun">
+        <section className="kart">
+          <div className="tekrarlayan-kart-ust">
+            <div className="islem-baslik-satiri">
+              <h2 className="tekrarlayan-kart-baslik">Tekrarlayan İşlemler</h2>
+              <span className="rozet">{sablonlar.length}</span>
+            </div>
+            <div
+              className="eylem-grubu"
+              role="group"
+              aria-label="Şablon durum filtresi"
+            >
+              {(['tumu', 'aktif', 'pasif'] as const).map((secenek) => (
+                <button
+                  key={secenek}
+                  type="button"
+                  className={
+                    durumFiltre === secenek
+                      ? 'dugme-ana dugme-kucuk'
+                      : 'dugme-ikincil dugme-kucuk'
+                  }
+                  onClick={() => setDurumFiltre(secenek)}
+                >
+                  {secenek === 'tumu'
+                    ? 'Tümü'
+                    : secenek === 'aktif'
+                      ? 'Aktif'
+                      : 'Duraklatılan'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {yukleniyor ? (
+            <Yukleniyor mesaj="Şablonlar yükleniyor…" />
+          ) : sablonlar.length === 0 ? (
+            <div className="bos-durum-kutusu" role="status">
+              <p className="bilgi">
+                {durumFiltre === 'tumu'
+                  ? 'Henüz tekrarlayan işlem şablonunuz yok. Yukarıdaki formdan ilk şablonunuzu ekleyebilirsiniz.'
+                  : 'Seçilen durum filtresine uygun şablon bulunamadı.'}
+              </p>
+            </div>
+          ) : (
+            <ul className="tekrarlayan-kart-listesi">
+              {sablonlar.map((s) => {
+                const silmeOnayiAcik = silmeOnayId === s.id;
+                const buSablonSiliniyor = siliniyorId === s.id;
+                const buDurumGuncelleniyor = durumGuncelleniyorId === s.id;
+
+                return (
+                  <li key={s.id} className="tekrarlayan-oge-karti">
+                    <div className="tekrarlayan-oge-ust">
+                      <div className="tekrarlayan-oge-baslik-grubu">
+                        <strong>{s.aciklama}</strong>
+                        <span
+                          className={
+                            s.aktifMi
+                              ? 'rozet rozet-basari'
+                              : 'rozet rozet-uyari'
+                          }
+                        >
+                          {s.aktifMi ? 'Aktif' : 'Duraklatıldı'}
+                        </span>
+                      </div>
+                      <strong
+                        className={`tutar-hucresi ${
+                          s.kategoriTuru === 'gelir'
+                            ? 'metin-basari'
+                            : 'metin-tehlike'
+                        }`}
+                      >
+                        {s.kategoriTuru === 'gelir' ? '+' : '-'}
+                        {tlBicimle(s.tutarKurus)}
+                      </strong>
+                    </div>
+
+                    <div className="tekrarlayan-oge-meta">
                       <span
                         className={
-                          s.aktifMi
+                          s.kategoriTuru === 'gelir'
                             ? 'rozet rozet-basari'
-                            : 'rozet rozet-uyari'
+                            : 'rozet rozet-tehlike'
                         }
                       >
-                        {s.aktifMi ? 'Aktif' : 'Duraklatıldı'}
+                        {kategoriTuruEtiketi(s.kategoriTuru)}
                       </span>
-                    </td>
-                    <td>
-                      <div className="eylem-grubu">
-                        <button
-                          type="button"
-                          className="dugme-ikincil"
-                          disabled={s.kategoriArsivliMi}
-                          onClick={() => setDuzenlenen(s)}
+                      <span className="rozet">{s.kategoriAdi}</span>
+                      {s.kategoriArsivliMi && (
+                        <span className="rozet rozet-uyari">
+                          Arşivli Kategori
+                        </span>
+                      )}
+                      <span className="bilgi">{s.hesapAdi}</span>
+                      <span className="bilgi islem-tarih-hucresi">
+                        Sıradaki Vade: {s.sonrakiTarih}
+                      </span>
+                    </div>
+
+                    {s.engelNedeni && (
+                      <p className="uyari-metni">{s.engelNedeni}</p>
+                    )}
+
+                    <div className="tekrarlayan-oge-alt">
+                      {silmeOnayiAcik ? (
+                        <div
+                          className="islem-satir-onay"
+                          role="group"
+                          aria-label="Şablon silme onayı"
                         >
-                          Düzenle / Kaynak Seç
-                        </button>
-                        <button
-                          type="button"
-                          className="dugme-ikincil"
-                          disabled={s.kategoriArsivliMi}
-                          onClick={() => void durumDegistir(s)}
-                        >
-                          {s.aktifMi ? 'Duraklat' : 'Etkinleştir'}
-                        </button>
-                        <button
-                          type="button"
-                          className="dugme-tehlike"
-                          onClick={() => void silIslem(s.id)}
-                        >
-                          Sil
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          <span className="islem-onay-metin">
+                            Şablon silinsin mi?
+                          </span>
+                          <button
+                            type="button"
+                            className="dugme-tehlike dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => void silIslem(s.id)}
+                          >
+                            {buSablonSiliniyor ? 'Siliniyor…' : 'Evet, Sil'}
+                          </button>
+                          <button
+                            type="button"
+                            className="dugme-ikincil dugme-kucuk"
+                            disabled={buSablonSiliniyor}
+                            onClick={() => setSilmeOnayId(null)}
+                          >
+                            Vazgeç
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="eylem-grubu">
+                          <button
+                            type="button"
+                            className="dugme-ikincil dugme-kucuk"
+                            disabled={s.kategoriArsivliMi}
+                            onClick={() => duzenleSec(s)}
+                          >
+                            Düzenle / Kaynak Seç
+                          </button>
+                          <button
+                            type="button"
+                            className="dugme-ikincil dugme-kucuk"
+                            disabled={
+                              s.kategoriArsivliMi ||
+                              durumGuncelleniyorId !== null
+                            }
+                            onClick={() => void durumDegistir(s)}
+                          >
+                            {buDurumGuncelleniyor
+                              ? 'Güncelleniyor…'
+                              : s.aktifMi
+                                ? 'Duraklat'
+                                : 'Etkinleştir'}
+                          </button>
+                          <button
+                            type="button"
+                            className="dugme-tehlike dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => setSilmeOnayId(s.id)}
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="kart">
+          <div className="tekrarlayan-kart-ust">
+            <div className="islem-baslik-satiri">
+              <h2 className="tekrarlayan-kart-baslik">Onay Bekleyenler</h2>
+              <span
+                className={
+                  vadesiGelenler.length > 0 ? 'rozet rozet-uyari' : 'rozet'
+                }
+              >
+                {vadesiGelenler.length}
+              </span>
+            </div>
           </div>
-        )}
-      </section>
+
+          {yukleniyor ? (
+            <Yukleniyor mesaj="Vadesi gelen işlemler kontrol ediliyor…" />
+          ) : vadesiGelenler.length === 0 ? (
+            <div className="bos-durum-kutusu" role="status">
+              <p className="bilgi">
+                Onay bekleyen vadesi gelmiş işlem bulunmuyor.
+              </p>
+            </div>
+          ) : (
+            <ul className="tekrarlayan-kart-listesi">
+              {vadesiGelenler.map((kayit) => (
+                <li key={kayit.sablonId} className="tekrarlayan-oge-karti">
+                  <div className="tekrarlayan-oge-ust">
+                    <div className="tekrarlayan-oge-baslik-grubu">
+                      <strong>{kayit.aciklama}</strong>
+                      <span className="rozet rozet-uyari">{kayit.donem}</span>
+                    </div>
+                    <strong
+                      className={`tutar-hucresi ${
+                        kayit.kategoriTuru === 'gelir'
+                          ? 'metin-basari'
+                          : 'metin-tehlike'
+                      }`}
+                    >
+                      {kayit.kategoriTuru === 'gelir' ? '+' : '-'}
+                      {tlBicimle(kayit.tutarKurus)}
+                    </strong>
+                  </div>
+
+                  <div className="tekrarlayan-oge-meta">
+                    <span
+                      className={
+                        kayit.kategoriTuru === 'gelir'
+                          ? 'rozet rozet-basari'
+                          : 'rozet rozet-tehlike'
+                      }
+                    >
+                      {kategoriTuruEtiketi(kayit.kategoriTuru)}
+                    </span>
+                    <span className="rozet">{kayit.kategoriAdi}</span>
+                    <span className="bilgi">{kayit.hesapAdi}</span>
+                    <span className="bilgi islem-tarih-hucresi">
+                      Vade: {kayit.vadeTarihi}
+                    </span>
+                  </div>
+
+                  {kayit.gecikmisDonemSayisi > 1 && (
+                    <p className="bilgi tekrarlayan-gecikme-notu">
+                      Toplam {kayit.gecikmisDonemSayisi} gecikmiş dönem var; en
+                      eski dönem ({kayit.donem}) işleniyor.
+                    </p>
+                  )}
+                  {kayit.engelNedeni && (
+                    <p className="uyari-metni">{kayit.engelNedeni}</p>
+                  )}
+
+                  <div className="tekrarlayan-oge-alt">
+                    <div className="eylem-grubu">
+                      <button
+                        type="button"
+                        className="dugme-ana dugme-kucuk"
+                        disabled={
+                          !kayit.onaylanabilirMi || islemSuruyor !== null
+                        }
+                        onClick={() => void onaylaIslem(kayit)}
+                      >
+                        {islemSuruyor === kayit.sablonId
+                          ? 'İşleniyor…'
+                          : `Onayla (${kayit.donem})`}
+                      </button>
+                      <button
+                        type="button"
+                        className="dugme-ikincil dugme-kucuk"
+                        disabled={
+                          !kayit.atlanabilirMi || islemSuruyor !== null
+                        }
+                        onClick={() => void atlaIslem(kayit)}
+                      >
+                        Bu Dönemi Atla
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

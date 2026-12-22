@@ -21,44 +21,74 @@ export function KategoriDagilimGrafigi({
     );
   }
 
+  // Düz CSS conic-gradient pasta dilimleri için kümülatif yüzdeler hesaplanır;
+  // son dilim yuvarlama boşluğu bırakmamak için %100 ile kapatılır.
+  let kumulatifKurus = 0;
+  const pastaDuraklari = kalemler.map((kalem, indeks) => {
+    const baslangic =
+      toplamGiderKurus > 0 ? (kumulatifKurus * 100) / toplamGiderKurus : 0;
+    kumulatifKurus += kalem.toplamKurus;
+    const bitis =
+      indeks === kalemler.length - 1
+        ? 100
+        : toplamGiderKurus > 0
+          ? (kumulatifKurus * 100) / toplamGiderKurus
+          : 0;
+    return `${kalem.renk} ${baslangic.toFixed(2)}% ${bitis.toFixed(2)}%`;
+  });
+  const pastaArkaplan = `conic-gradient(${pastaDuraklari.join(', ')})`;
+
   return (
     <div className="dagilim-kapsayici">
-      <div
-        className="yigin-grafik"
-        role="img"
-        aria-label="Kategori bazında aylık harcama dağılım grafiği"
-      >
-        {kalemler.map((kalem) => (
+      <div className="pasta-bolumu">
+        <div className="pasta-grafik-alani">
           <div
-            key={`${kalem.tur}-${kalem.kategoriId ?? kalem.kategoriAdi}`}
-            className="yigin-dilim"
-            style={{
-              width: `${kalem.payYuzdesi}%`,
-              backgroundColor: kalem.renk,
-            }}
-            title={`${kalem.kategoriAdi}: ${tlBicimle(kalem.toplamKurus)} (%${kalem.payYuzdesi.toFixed(1).replace('.', ',')})`}
+            className="pasta-grafik"
+            style={{ background: pastaArkaplan }}
+            role="img"
+            aria-label={`Kategori bazında aylık harcama pasta grafiği. ${kalemler.length} kalem, toplam gider ${tlBicimle(toplamGiderKurus)}.`}
           />
-        ))}
-      </div>
+          <p className="pasta-toplam">
+            <span>Toplam Gider</span>
+            <strong>{tlBicimle(toplamGiderKurus)}</strong>
+          </p>
+        </div>
 
-      <ul className="grafik-lejant">
-        {kalemler.map((kalem) => (
-          <li
-            key={`lejant-${kalem.tur}-${kalem.kategoriId ?? kalem.kategoriAdi}`}
-            className="lejant-ogesi"
-          >
-            <span
-              className="renk-nokta"
-              style={{ backgroundColor: kalem.renk }}
-              aria-hidden="true"
-            />
-            <span>
-              {kalem.kategoriAdi} (%
-              {kalem.payYuzdesi.toFixed(1).replace('.', ',')})
-            </span>
-          </li>
-        ))}
-      </ul>
+        <ul className="pasta-lejant" aria-label="Kategori renk açıklamaları">
+          {kalemler.map((kalem) => (
+            <li
+              key={`lejant-${kalem.tur}-${kalem.kategoriId ?? kalem.kategoriAdi}`}
+              className="pasta-lejant-oge"
+            >
+              <span className="pasta-lejant-sol">
+                <span
+                  className="renk-nokta"
+                  style={{ backgroundColor: kalem.renk }}
+                  aria-hidden="true"
+                />
+                <span className="pasta-lejant-ad">
+                  {kalem.kategoriAdi}
+                  {kalem.tur === 'kredi_faizi' && (
+                    <span className="rozet rozet-tehlike">Ayrı Faiz</span>
+                  )}
+                  {kalem.kategoriArsivliMi && (
+                    <span className="rozet rozet-uyari">Arşivli</span>
+                  )}
+                  {kalem.kategoriSilindiMi && (
+                    <span className="rozet rozet-uyari">Silinmiş</span>
+                  )}
+                </span>
+              </span>
+              <span className="pasta-lejant-sag">
+                <strong>{tlBicimle(kalem.toplamKurus)}</strong>
+                <span className="bilgi">
+                  %{kalem.payYuzdesi.toFixed(1).replace('.', ',')}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <div className="tablo-kapsayici">
         <table className="rapor-tablo">

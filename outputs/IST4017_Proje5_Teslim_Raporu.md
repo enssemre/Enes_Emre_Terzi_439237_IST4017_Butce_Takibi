@@ -4,7 +4,7 @@
 **Proje:** Proje 5 — Kişisel Bütçe Takibi  
 **Öğrenci:** Enes Emre Terzi (439237)  
 **Ekip / Teslim Tarihi:** *(Teams duyurusuna göre güncellenecek)*  
-**Belge Durumu:** Aşama 9 önizleme taslağı (ekran görüntüleri, yerel/CI canlı Docker koşusu, sesli demo kaydı ve öğrenci YZ kullanım beyanı onayı beklenmektedir).
+**Belge Durumu:** Teslim kapanışı taslağı — Aşama 1–9 ve tüm web arayüzü düzenlemeleri tamamlanmıştır. Aşama 9 commit'i (`2f1971d`) üzerinde GitHub Actions #1 (Docker smoke + kalıcılık dahil) yeşil sonuç vermiştir; yeni arayüz kapanış commit'i için CI koşusu push sonrasında doğrulanacaktır. Ekran görüntüleri (Şekil 1–8), nihai PDF, sesli demo kaydı, Teams ekip/tarih bilgisi ve öğrenci YZ kullanım beyanı onayı beklenmektedir.
 
 ---
 
@@ -111,14 +111,14 @@ Kimliksiz korumalı istekler **`401`**, rol yetkisizliği **`403`**, başkasın�
 
 > **Durum:** Uygulama ekran görüntüleri henüz alınmamıştır. Nihai PDF tesliminden önce çalışan uygulamadan alınacak görüntüler aşağıdaki sırayla eklenecektir.
 
-- **Şekil 1:** Giriş, Kayıt (e-postasız) ve İlk Hesap Kurulumu ekranları — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 2:** Genel Bakış paneli (ay seçici, gelir/gider/net, ay bağımsız bakiye özeti, kategori dağılım grafiği ve `%80`/`%100` bütçe çubukları) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 3:** Hesaplar ekranı (nakit/banka/kredi kartları, eksi bakiye borç gösterimi ve 30 günlük arşiv alanı) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 4:** İşlemler ekranı (filtreler, sayfalama ve `12,50` Türkçe tutar girişi) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 5:** Bütçeler ve Kategoriler ekranı (kişisel kategori arşivi ve `Silinmiş kategori:` etiketi) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 6:** Kredi Ekstreleri ekranı (ekstre girişi, ödeme seçimi, asgari altı uyarısı ve faiz devri) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 7:** CSV Dışa/İçe Aktarma önizlemesi ve Tekrarlayan İşlemler (Onayla / Bu Dönemi Atla) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
-- **Şekil 8:** Yönetici Paneli (varsayılan kategori arşivi/geri yükleme ve anonim özet) ile mobil alt gezinme görünümü — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 1:** Giriş, Kayıt (e-postasız, 72 UTF-8 bayt uyumlu şifre) ve İlk Hesap Kurulumu ekranları — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 2:** Genel Bakış paneli (kompakt ay seçici, gelir/gider/net, ay bağımsız bakiye özeti, CSS pasta grafiği, yan lejant, kompakt `%80`/`%100` bütçe şeridi ve kaydırmalı Son İşlemler) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 3:** Hesaplar ekranı (4 özet kutusu, solda form, sağda nakit/banka/kredi kartları ve 30 günlük arşiv görünümü) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 4:** İşlemler ekranı (kompakt filtreler, tam genişlik tablo, sayfalama ve altta CSV dışa/içe aktarma kutusu) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 5:** Bütçeler (yan yana liste/form, E3 SQL toplamları) ve Kategoriler ekranı (`Gider`/`Gelir` sekmeleri ve yanda form) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 6:** Kredi Kartları ekranı (en yakın vade öne çıkan ekstre, yanında `Ödeme Yap` formu, asgari altı uyarısı ve onaylı faiz devri) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 7:** CSV İçe Aktarma önizlemesi (`2 MB` ön kontrolü, Türkçe etiketler) ve Tekrarlayan İşlemler (yan yana şablonlar ve Onayla / Bu Dönemi Atla kartı) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
+- **Şekil 8:** Yönetim Paneli (5 anonim özet kutusu, onaylı arşivleme), Profil (yan yana bilgi/şifre ve E1 silme kartı) ve mobil görünüm (`390×844`) — **[EKSİK — Uygulama çalıştırılıp ekran görüntüsü alınacak]**
 
 ---
 
@@ -128,15 +128,17 @@ Kimliksiz korumalı istekler **`401`**, rol yetkisizliği **`403`**, başkasın�
 
 | Katman / Araç | Kapsam | Sonuç |
 | :--- | :--- | :--- |
-| Sunucu `pytest -v` | Temel şema, auth/oturum/profil, hesap/arşiv, kategori/bütçe/işlem/E3, kredi ekstre/ödeme/faiz, Genel Bakış, E4 CSV, E5 tekrarlayan, E1 güvenlik/IDOR/günlükleme/vekil IP | **79 / 79 geçti** (`53.47 sn`) |
+| Sunucu `pytest -q` | Temel şema, auth/oturum/profil, hesap/arşiv, kategori/bütçe/işlem/E3, kredi ekstre/ödeme/faiz, Genel Bakış, E4 CSV, E5 tekrarlayan, E1 güvenlik/IDOR/günlükleme/vekil IP | **79 / 79 geçti** (`54.02 sn`) |
 | İstemci `node --test` | `oturumDeposu`, `paraFormat`, `raporYardimcilari`, `genelBakisYukleyici`, `csvYardimcilari` | **18 / 18 geçti** |
 | TypeScript `npx tsc --noEmit` | Tüm istemci TypeScript kaynak dosyaları | **0 hata** |
-| Vite `npm run build` | Varsayılan üretim derlemesi ve `VITE_API_URL=/api` Nginx derlemesi | **Başarılı** |
+| Vite `npm run build` | Üretim derlemesi (`tsc -b && vite build`, `85` modül) | **Başarılı** |
+| Canlı tarayıcı taraması | 13 rota masaüstü (`1280×800`) ve mobil (`390×844`; Genel Bakış ayrıca `360×800` ve `320×568`) — salt-okunur | **0 yatay taşma**, Türkçe etiketler ve onay adımları doğrulandı |
+| GitHub Actions CI (`2f1971d` — Aşama 9) | Pytest, istemci test/build, Docker Compose smoke, vekil IP ezme ve `--force-recreate` SQLite kalıcılık testi | **Başarılı** *(Aşama 9 commit'i)* |
 
 ### Henüz Çalıştırılmamış Canlı Doğrulamalar ve Teslim Materyalleri
 
-- **Yerel Docker Compose canlı testi:** *(Beklemede)* Geliştirme makinesinde Docker kurulu olmadığı için `docker compose up --build -d`, Nginx `/api/` vekili, vekil IP doğrulaması ve hacmi silmeden konteyner yeniden oluşturma (`--force-recreate`) kalıcılık testi bu ortamda çalıştırılamamıştır.
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** *(Beklemede)* İş akışı dosyası eklenmiş ve statik olarak doğrulanmıştır; ancak depo GitHub'a push edilip canlı koşu yeşil sonuç vermeden CI doğrulaması tamamlanmış sayılmaz.
+- **Yerel Docker Compose canlı testi:** *(Beklemede)* Geliştirme makinesinde Docker kurulu olmadığı için yerelde `docker compose up --build -d` çalıştırılamamıştır.
+- **Yeni arayüz kapanış commit'i için GitHub Actions CI:** *(Beklemede)* Önceki CI başarısı Aşama 9 (`2f1971d`) commit'ine aittir; arayüz düzenlemelerini içeren yeni commit için CI sonucu push sonrasında doğrulanacaktır.
 - **Ekran görüntüleri (Şekil 1–8) ve sesli demo kaydı:** *(Beklemede)* Nihai PDF çıktısı ve 3–5 dakikalık sesli demo video kaydı henüz hazırlanmamıştır; mevcut PDF dosyası yalnızca düzen kontrolü için **önizleme taslağıdır**.
 
 ---
@@ -154,7 +156,8 @@ Kimliksiz korumalı istekler **`401`**, rol yetkisizliği **`403`**, başkasın�
 | Araç | Ne için? | Etkilenen dosyalar | Nasıl doğrulandı? |
 | :--- | :--- | :--- | :--- |
 | Antigravity (YZ kodlama asistanı) | Aşama 1–8 kod iskeleti, SQLAlchemy 2 modelleri, FastAPI rotaları/servisleri, React 19 arayüzü, güvenlik sertleştirme ve `pytest`/istemci testlerinin yazımında destek. | `sunucu/app/*`, `sunucu/tests/*`, `istemci/src/*`, `istemci/tests/*` | Her aşamada `pytest -v`, `node --test` (18 test), `npx tsc --noEmit`, `npm run build` ve kullanıcı onaylı inceleme adımları. |
-| Antigravity (YZ kodlama asistanı) | Aşama 9 Docker/Nginx yapılandırması (güvenilir vekil IP dâhil), GitHub Actions CI iş akışı, `README.md`, teslim raporu ve demo senaryosu taslaklarının hazırlanması. | `docker-compose.yml`, `sunucu/Dockerfile`, `istemci/Dockerfile`, `istemci/nginx.conf`, `.env.example`, `.github/workflows/ci.yml`, `README.md`, `outputs/*` | Statik yapılandırma doğrulaması, backend/istemci test ve derleme koşusu; canlı Docker/CI doğrulaması push sonrasında GitHub Actions üzerinde yapılacak. |
+| Antigravity (YZ kodlama asistanı) | Aşama 9 Docker/Nginx yapılandırması (güvenilir vekil IP dâhil), GitHub Actions CI iş akışı, `README.md`, teslim raporu ve demo senaryosu taslaklarının hazırlanması. | `docker-compose.yml`, `sunucu/Dockerfile`, `istemci/Dockerfile`, `istemci/nginx.conf`, `.env.example`, `.github/workflows/ci.yml`, `README.md`, `outputs/*` | Statik yapılandırma doğrulaması, backend/istemci test ve derleme koşusu; `2f1971d` commit'inde GitHub Actions canlı Docker/CI doğrulaması geçti. |
+| Antigravity (YZ kodlama asistanı) | Masaüstü/mobil ortak arayüz düzenlemeleri (Genel Bakış, İşlemler, Tekrarlayan, Hesaplar, Kredi Kartları, Kategoriler, Bütçeler, Profil, Yönetim Paneli, Kayıt, CSV), taşma düzeltmeleri, onay/çift gönderim korumaları ve Türkçe etiket iyileştirmeleri. | `istemci/src/sayfalar/*`, `istemci/src/bilesenler/*`, `istemci/src/style.css`, `AGENTS.md`, `README.md`, `PROJE_DURUMU.md`, `outputs/*` | `79/79` `pytest`, `18/18` `node --test`, `npx tsc --noEmit`, `npm run build` ve 13 rotada masaüstü (`1280×800`)/mobil (`390×844`–`320×568`) salt-okunur tarayıcı kontrolü; yeni commit CI koşusu push sonrası doğrulanacak. |
 
 #### Depoda Doğrulanabilen Kayıtlar
 - `.env` ve `*.db` dosyaları `.gitignore` ile hariç tutulmuştur; depoda yalnızca `.env.example` şablonları yer alır.

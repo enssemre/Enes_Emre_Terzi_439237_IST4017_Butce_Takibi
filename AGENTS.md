@@ -34,3 +34,15 @@ Bu belge, Antigravity çalışma alanındaki geliştirme, mimari, güvenlik ve t
 
 ## 5. Aşamalı Çalışma Kuralı
 - Her aşamada önce hedef ve dosya listesi özetlenir; aşama tamamlanıp doğrulamalar çalıştırıldıktan sonra kullanıcıya raporlanır ve bir sonraki aşamaya geçmeden onay beklenir.
+
+## 6. Arayüz Düzenleme Kuralları
+- Mevcut proje kapsamı, çalışan işlevler ve ders gereksinimleri korunur.
+- İstemcide React 19, TypeScript, Vite, `react-router` ve düz CSS kullanılmaya devam edilir.
+- Yalnızca kullanıcının istediği ekran ve bileşenlerde arayüz değişiklikleri yapılır; istenmeyen özellikler eklenmez.
+- Backend, API sözleşmeleri ve finans hesaplama/güvenlik kuralları kullanıcının izni olmadan değiştirilmez.
+- Yeni UI kütüphanesi veya bağımlılık eklenmeden önce gerekçe sunulup kullanıcı onayı alınır.
+- Masaüstü, tablet ve mobil görünümlerde kullanılabilirlik, odak göstergeleri ve görsel tutarlılık korunur.
+- Her arayüz değişikliği öncesinde kısa plan (özet, etkilenecek dosyalar, olası etkiler, varsa kapsam değişiklikleri) sunulup onay beklenir.
+- Tamamlanan her değişiklik istemci testleri, `npx tsc --noEmit` ve `npm run build` (backend değiştiyse ilgili `pytest` testleri) ile doğrulanıp raporlanır; çalıştırılmayan veya tarayıcıda kontrol edilemeyen durumlar açıkça belirtilir.
+- `main` dalında doğrudan geliştirme yapılmaz; arayüz düzenlemeleri için ayrı bir feature dalı kullanılır.
+- Kullanıcının izni olmadan commit, merge veya push yapılmaz; `.env`, `*.db`, `.venv`, `node_modules`, `dist` ve `.vscode` dosyaları commit'e eklenmez.

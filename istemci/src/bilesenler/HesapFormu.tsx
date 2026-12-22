@@ -14,6 +14,12 @@ interface HesapFormuProps {
   onIptal: () => void;
 }
 
+const TUR_ETIKETI: Record<HesapTuru, string> = {
+  nakit: 'Nakit',
+  banka: 'Banka',
+  kredi: 'Kredi Kartı',
+};
+
 function kurusuFormMetnineCevir(kurus: number): string {
   const tl = Math.floor(kurus / 100);
   const kurusKismi = String(kurus % 100).padStart(2, '0');
@@ -62,11 +68,14 @@ export function HesapFormu({
 
   async function formGonder(e: FormEvent) {
     e.preventDefault();
+    if (gonderiliyor) return;
     setYerelHata(null);
 
     const acilisKurus = sifirVeyaPozitifKurus(acilisTutari);
     if (acilisKurus === null) {
-      setYerelHata('Açılış tutarı geçerli bir Türkçe tutar olmalıdır (ör. 1500,00).');
+      setYerelHata(
+        'Açılış tutarı geçerli bir Türkçe tutar olmalıdır (ör. 1500,00).',
+      );
       return;
     }
 
@@ -88,69 +97,85 @@ export function HesapFormu({
   }
 
   return (
-    <form className="form-yigini" onSubmit={formGonder}>
+    <form className="hesap-form-kutu" onSubmit={formGonder}>
+      {duzenlenen && (
+        <div className="hesap-duzenleme-bandi" role="status">
+          Düzenlenen hesap: <strong>{duzenlenen.ad}</strong> (
+          {TUR_ETIKETI[duzenlenen.tur]}) — Hesap türü değiştirilemez.
+        </div>
+      )}
+
       {yerelHata && (
         <p className="hata-kutusu" role="alert">
           {yerelHata}
         </p>
       )}
-      <div className="form-satiri">
-        <label className="form-alani">
-          <span>Hesap Adı</span>
+
+      <label className="islem-filtre-alan">
+        <span>Hesap Adı</span>
+        <input
+          type="text"
+          value={ad}
+          onChange={(e) => setAd(e.target.value)}
+          required
+          maxLength={100}
+          placeholder="Ör. Vadesiz Banka"
+        />
+      </label>
+
+      <label className="islem-filtre-alan">
+        <span>Hesap Türü</span>
+        <select
+          value={tur}
+          onChange={(e) => setTur(e.target.value as HesapTuru)}
+          disabled={duzenlenen !== null}
+        >
+          <option value="nakit">Nakit</option>
+          <option value="banka">Banka</option>
+          <option value="kredi">Kredi Kartı</option>
+        </select>
+      </label>
+
+      <label className="islem-filtre-alan">
+        <span>
+          {tur === 'kredi' ? 'Açılış Borcu (TL)' : 'Açılış Bakiyesi (TL)'}
+        </span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={acilisTutari}
+          onChange={(e) => setAcilisTutari(e.target.value)}
+          placeholder="0,00"
+          required
+        />
+      </label>
+
+      {tur === 'kredi' && (
+        <label className="islem-filtre-alan">
+          <span>Kredi Limiti (TL, isteğe bağlı)</span>
           <input
             type="text"
-            value={ad}
-            onChange={(e) => setAd(e.target.value)}
-            required
-            maxLength={100}
-            placeholder="Ör. Vadesiz Banka"
+            inputMode="decimal"
+            value={krediLimiti}
+            onChange={(e) => setKrediLimiti(e.target.value)}
+            placeholder="Ör. 25000,00"
           />
         </label>
-        <label className="form-alani">
-          <span>Hesap Türü</span>
-          <select
-            value={tur}
-            onChange={(e) => setTur(e.target.value as HesapTuru)}
-            disabled={duzenlenen !== null}
-          >
-            <option value="nakit">Nakit</option>
-            <option value="banka">Banka</option>
-            <option value="kredi">Kredi Kartı</option>
-          </select>
-        </label>
-        <label className="form-alani">
-          <span>
-            {tur === 'kredi'
-              ? 'Açılış Borcu (TL)'
-              : 'Açılış Bakiyesi (TL)'}
-          </span>
-          <input
-            type="text"
-            value={acilisTutari}
-            onChange={(e) => setAcilisTutari(e.target.value)}
-            required
-          />
-        </label>
-        {tur === 'kredi' && (
-          <label className="form-alani">
-            <span>Kredi Limiti (TL, isteğe bağlı)</span>
-            <input
-              type="text"
-              value={krediLimiti}
-              onChange={(e) => setKrediLimiti(e.target.value)}
-              placeholder="Ör. 25000,00"
-            />
-          </label>
-        )}
-      </div>
-      <div className="eylem-grubu">
+      )}
+
+      <div className="tekrarlayan-form-eylem">
         <button type="submit" className="dugme-ana" disabled={gonderiliyor}>
-          {duzenlenen ? 'Hesabı Güncelle' : 'Yeni Hesap Ekle'}
+          {gonderiliyor
+            ? 'Kaydediliyor…'
+            : duzenlenen
+              ? 'Hesabı Güncelle'
+              : '+ Yeni Hesap Ekle'}
         </button>
         {duzenlenen && (
           <button
             type="button"
             className="dugme-ikincil"
+            disabled={gonderiliyor}
             onClick={onIptal}
           >
             Vazgeç

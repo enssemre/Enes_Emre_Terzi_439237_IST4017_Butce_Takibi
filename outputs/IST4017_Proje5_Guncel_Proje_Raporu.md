@@ -2,7 +2,7 @@
 
 **Proje:** Kişisel Bütçe Takibi  
 **Ders:** Web Programlama (IST4017), 2026–2027 Güz  
-**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–8 tamamlandı; Aşama 9 kapsamında Docker Compose (`nginx` + sabit güvenilir vekil IP `172.30.0.10` / `FORWARDED_ALLOW_IPS` + kalıcı SQLite hacmi), GitHub Actions CI/CD iş akışı (`--force-recreate` kalıcılık ve vekil IP doğrulaması dâhil), teslim `README.md`, teslim raporu/PDF önizleme taslağı ve sesli demo senaryosu eklendi. Canlı Docker/CI koşusu, ekran görüntüleri, ekran görüntülü nihai PDF, sesli demo video kaydı ve öğrenci YZ kullanım beyanı onayı henüz tamamlanmamıştır.
+**Rapor durumu:** Kapsam ve temel uygulama kararları kullanıcı tarafından onaylandı. Aşama 1–9 ve tüm web arayüzü düzenlemeleri tamamlandı. Aşama 9 commit'i (`2f1971d`) için GitHub Actions canlı Docker/CI doğrulaması (`nginx` + sabit güvenilir vekil IP `172.30.0.10` + `--force-recreate` SQLite kalıcılık testi) yeşil sonuç vermiştir. Yeni arayüz düzenlemelerini içeren kapanış commit'i için GitHub Actions doğrulaması push sonrasında yapılacaktır. Yerelde Docker kurulu değildir; ekran görüntüleri, ekran görüntülü nihai PDF, sesli demo video kaydı, Teams ekip/tarih bilgisi ve öğrenci YZ kullanım beyanı onayı henüz tamamlanmamıştır.
 
 ## 1. Proje özeti
 
@@ -23,41 +23,41 @@ Bu raporda **PDF’de zorunlu** olan gereklilikler ile kullanıcının seçtiği
 
 ### Genel Bakış
 
-- Ay seçici ve gelir, gider, dönem neti özeti.
-- Nakit/banka varlıkları, kredi kartı borcu ve borç düşülmüş net bakiye ayrı gösterilir.
-- Kategori bazında aylık harcama tablosu ve dağılım grafiği.
-- Bütçe kullanım çubukları: %80 üstü turuncu, %100 üstü kırmızı.
-- Hesap kartları, son işlemler ve gelir/gider ekleme kısa yolları.
+- `+ Gelir Ekle` / `+ Gider Ekle` kısa yollarının sağında sade `← Önceki · Ay · Sonraki →` ay seçici (`?ay=YYYY-MM` URL eşitlemeli) ve gelir, gider, dönem neti özeti.
+- Nakit/banka varlıkları, kredi kartı borcu ve borç düşülmüş net bakiye ayrı ve ay seçiminden bağımsız gösterilir.
+- Kategori bazında aylık harcama dağılımı düz CSS pasta grafiği, yan lejant ve ayrıntılı tablo ile sunulur (`390×844` ve `320×568` dar ekranlarda yatay taşmasız).
+- Kompakt bütçe kullanım çubukları: %80 üstü turuncu, %100 üstü kırmızı.
+- Masaüstünde eşit yükseklikte, dikey kaydırmalı Son İşlemler ve Aktif Hesaplar kartları.
 
 ### İşlemler
 
-- Liste; tarih, hesap, kategori ve işlem türü filtreleri, tarihe göre sıralama ve sayfalama içerir.
-- İşlem alanları: gelir/gider, hesap, kategori, tutar, tarih ve açıklama.
-- Tutar kullanıcıdan Türkçe ondalık biçiminde alınır (`12,50`), kuruş cinsinden pozitif tamsayı saklanır. Gelir/gider türü kategoriden belirlenir.
+- Üstte başlık, kayıt sayısı rozeti ve `+ Yeni İşlem Ekle` düğmesi; kompakt araç çubuğunda tarih, hesap, kategori ve işlem türü filtreleri (`Süzgeçleri Temizle` ile sayfa 1'e dönüş).
+- Masaüstünde tam genişlikte tablo, mobilde okunabilir kart görünümü ve sayfalama; CSV dışa/içe aktarma düğmeleri sayfanın altında kompakt bir kartta yer alır.
+- İşlem formunda `Nakit`, `Banka`, `Kredi Kartı`, `Gelir` ve `Gider` Türkçe etiketleri kullanılır; tutar Türkçe ondalık biçiminde alınır (`12,50`), kuruş cinsinden pozitif tamsayı saklanır. Kredi faizi ve ödemesi satırlarında mükerrer rozet gösterilmez.
 - Her kaydın sahibi denetlenir; başka kullanıcıya ait kaynak okuma dahil `404` döner.
 
 ### Hesaplar
 
-- Hesap türleri nakit, banka ve kredi; ad ve açılış bakiyesi tutulur.
-- Güncel bakiye sunucuda hesaplanır.
+- Üstte 4 özet kutusu; masaüstünde solda hesap ekleme/düzenleme formu, sağda Aktif Hesaplar ve 30 Günlük Arşiv listesi (mobilde alt alta).
+- Hesap türleri nakit, banka ve kredi; ad ve açılış bakiyesi tutulur. Güncel bakiye sunucuda hesaplanır.
 - Kredi kartı borç miktarı olarak gösterilir; kullanıcı ayrıca kredi limitini girer ve kullanım oranını görebilir.
 - Hesap silme talebinde kayıt 30 gün arşivde kalır, bu sürede geri yüklenebilir ve yeni işlemlerde seçilemez. Süre sonunda hesap ve bağlı kayıtlar kalıcı silinir. Onay öncesi işlem geçmişinin de silineceği bildirilir.
 - Kullanıcı tüm finans hesaplarını veya seçtiği hesap türündeki hesapları topluca arşivleyebilir. Arşivlenen hesapların geçmiş işlemleri görüntülenir; 30 gün içinde geri yüklenebilir.
 - Nakit/banka hesabından yapılan gider bakiyeyi aşarsa bakiye eksiye düşebilir; eksi tutar kullanıcıya borç olarak gösterilir.
 
-### Bütçeler ve kategori analizi
+### Bütçeler, Kategoriler ve Tekrarlayan İşlemler
 
-- Aylık bütçe yalnız gider kategorileri için kullanılır; amaç o ay en çok hangi alana harcama yapıldığını görmektir.
-- Her bütçede ay, kategori ve sınır bulunur. Ekran harcanan, kalan tutar ve yüzdeyi gösterir.
-- Aynı kullanıcı/kategori/ay için ikinci bütçe oluşturulamaz; uygulama denetimine ek olarak DB bileşik benzersizlik kısıtı uygulanır.
-- Varsayılan kategoriler ile kullanıcı kategorileri ayrılır. Kullanıcı kendi gelir/gider kategorilerini oluşturabilir; yönetici varsayılan kategorileri yönetir.
-- **Kişisel kategoriler:** Arşivlenince 30 gün içinde geri yüklenebilir; bu sürede yeni işlemlerde seçilemez. Geçmiş işlemler, bağlı bütçeler ve tekrarlayan işlem kuralları görüntülenebilir; arşivli kategoriyle yeni işlem veya bütçe/tekrarlayan işlem üretimi yapılamaz. 30 gün sonunda kategori, bağlı bütçeler ve tekrarlayan işlem kuralları silinir. Tamamlanmış işlemler silinmez: tutar ve tarih korunur, kategori bağlantısı kaldırılır ve kategori adı `Silinmiş kategori: [kategori adı]` biçiminde geçmişte gösterilir. Bu nedenle işlem tablosunda kategori adı anlık görüntüsü saklanmalı ve kategori yabancı anahtarı kategori silinince işlemi silmemelidir.
-- **Yönetici varsayılan kategorileri:** Kişisel kategorilerden ayrı yaşam döngüsüne sahiptir. Arşivlenmiş varsayılan kategori yeni işlemlerde kullanılamaz; mevcut geçmiş işlemlerinde ve ilişkili bilgilerde görünür kalır. Yönetici geri yükleyebilir. Geçmiş işlemlerde kullanılmış varsayılan kategori, bu geçmişi etkileyecek şekilde kalıcı silinemez; varsayılan kategoriler için otomatik 30 günlük kalıcı silme uygulanmaz.
+- **Bütçeler:** Genel Bakış ile uyumlu dönem seçici; masaüstünde solda `%80`/`%100` çubuklu ve onaylı/çift gönderim korumalı bütçe listesi, sağda seçili aya bağlı ekleme/düzenleme formu; altta E3 SQL `SUM/GROUP BY` kategori toplamları. Arşivli kategori bütçeleri salt okunurdur.
+- Aylık bütçe yalnız gider kategorileri için kullanılır; aynı kullanıcı/kategori/ay için ikinci bütçe oluşturulamaz (DB bileşik benzersizlik kısıtı).
+- **Kategoriler:** Masaüstünde solda `Gider` / `Gelir` sekmeli liste (varsayılan/kişisel ayrımı ve kişisel arşiv sayacıyla), sağda ekleme/düzenleme formu.
+- **Kişisel kategoriler:** Arşivlenince 30 gün içinde geri yüklenebilir; bu sürede yeni işlemlerde seçilemez. Geçmiş işlemler, bağlı bütçeler ve tekrarlayan işlem kuralları görüntülenebilir; arşivli kategoriyle yeni işlem veya bütçe/tekrarlayan işlem üretimi yapılamaz. 30 gün sonunda kategori, bağlı bütçeler ve tekrarlayan işlem kuralları silinir. Tamamlanmış işlemler silinmez: tutar ve tarih korunur, kategori bağlantısı kaldırılır ve kategori adı `Silinmiş kategori: [kategori adı]` biçiminde geçmişte gösterilir.
+- **Yönetici varsayılan kategorileri:** Kişisel kategorilerden ayrı yaşam döngüsüne sahiptir. Arşivlenmiş varsayılan kategori yeni işlemlerde kullanılamaz; mevcut geçmiş işlemlerinde ve ilişkili bilgilerde görünür kalır. Yönetici geri yükleyebilir. Otomatik 30 günlük kalıcı silme uygulanmaz.
+- **Tekrarlayan işlemler:** Üstte oluşturma/düzenleme formu; altında masaüstünde yan yana şablon listesi ve onay bekleyen işlemler kartları (`Onayla` / `Bu Dönemi Atla`).
 
 ### Profil ve yönetim
 
-- Profil: ad, soyad, kullanıcı adı düzenleme; mevcut şifreyi doğrulayarak parola değiştirme.
-- Yönetim: varsayılan kategorilerin yönetimi ve yalnız anonim/sayısal özetler. Kişisel işlem ayrıntıları gösterilmez.
+- **Profil:** Üstte rol etiketli özet kutuları (`Standart Kullanıcı` / `Yönetici`); ortada yan yana Kişisel Bilgiler ve Şifre Değiştir kartları (UTF-8 72 bayt uyumlu doğrulama); standart kullanıcı için altta kullanıcı adı birebir eşleşmeden aktif olmayan ayrı E1 kalıcı profil silme kartı.
+- **Yönetim:** 5 anonim özet kutusu, Türkçe `Gider`/`Gelir` rozetleri, onaylı arşivleme, çift gönderim kilidi ve yükleme hatasında `Tekrar Dene` desteği. Kişisel işlem ayrıntıları gösterilmez.
 
 ## 4. Kredi kartı borcu, ekstre ve ödeme
 

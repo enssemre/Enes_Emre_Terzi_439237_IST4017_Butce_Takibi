@@ -26,20 +26,20 @@
 
 ## `01:20 – 02:45` · Çekirdek ve E3–E5 Uçtan Uca Akış
 
-- **Ekran:** Hesaplar → İşlemler → Bütçeler & Genel Bakış → Kredi Ekstreleri → CSV & Tekrarlayan İşlemler.
+- **Ekran:** Hesaplar → İşlemler → Genel Bakış & Bütçeler → Kredi Kartları → CSV & Tekrarlayan İşlemler.
 - **Adımlar:**
-  1. **Hesaplar:** `Cuzdan` (nakit), `Vadesiz Banka` (banka), `Bonus Kart` (kredi) kartlarını, güncel sunucu bakiyesini ve eksi bakiye borç / 30 günlük arşiv bilgisini göster.
-  2. **İşlemler:** Türkçe ondalık tutar (`12,50`) ile yeni bir gider işlemi ekle; filtre ve sayfalama (`X-Toplam-Kayit`) ile kaydın listede göründüğünü göster.
-  3. **Genel Bakış & Bütçeler (E3):** Ay seçiciyi değiştir; nakit/banka/kredi borcu ve net bakiye özetinin ay seçiminden bağımsız olduğunu, kategori grafiği ve `%80` turuncu / `%100` kırmızı bütçe çubuklarını göster.
-  4. **Kredi Ekstreleri:** Kredi kartı harcamasının borcu artırdığını, nakit/banka ödemesinin gider raporunda **çift sayılmadığını**, devir faizinin ayrı `"Kredi Faizi"` kalemi olarak eklendiğini anlat.
-  5. **CSV (E4) & Tekrarlayan (E5):** `GET /csv/disa-aktar` ile dışa aktarmayı ve banka ekstresi CSV önizlemesini (şüpheli tekrar/hatalı satırların seçilememesi) göster; vadesi gelen `Aylik ev kirasi` şablonunda **Onayla** veya **Bu Dönemi Atla** akışını göster.
+  1. **Hesaplar:** Üstteki 4 özet kutusunu; solda hesap ekleme/düzenleme formunu, sağda `Cuzdan` (Nakit), `Vadesiz Banka` (Banka), `Bonus Kart` (Kredi Kartı) kartlarını ve `30 Günlük Arşiv` sekmesini göster.
+  2. **İşlemler:** Kompakt filtre çubuğunu, tam genişlik tabloyu ve alttaki CSV kutusunu göster. `+ Yeni İşlem Ekle` ile Türkçe ondalık tutar (`12,50`) kullanarak bir gider ekle; filtre ve sayfalama (`X-Toplam-Kayit`) ile kaydın göründüğünü göster.
+  3. **Genel Bakış & Bütçeler (E3):** `+ Gelir Ekle` / `+ Gider Ekle` sağındaki ay seçiciyi değiştir (`?ay=YYYY-MM`); nakit/banka/kredi borcu ve net bakiye özetinin ay seçiminden bağımsız olduğunu, CSS pasta grafiği, kompakt `%80` turuncu / `%100` kırmızı bütçe çubukları ve Bütçeler sayfasındaki E3 SQL toplamlarını göster.
+  4. **Kredi Kartları:** En yakın vadeli açık ekstreyi, yanında açılan `Ödeme Yap` formunu (nakit/banka ödemesinin gider raporunda **çift sayılmadığını**) ve onaylı faiz devri adımını (`"Kredi Faizi"` ayrı kalem) göster.
+  5. **CSV (E4) & Tekrarlayan İşlemler (E5):** İşlemler sayfasının altındaki `CSV Dışa Aktar` / `CSV İçe Aktar` düğmelerini (2 MB sınırı, Türkçe etiketler, şüpheli tekrar/hatalı satırların seçilememesi) ve Tekrarlayan İşlemler sayfasındaki yan yana **Şablonlar** / **Onay Bekleyenler** kartlarından `Onayla` veya `Bu Dönemi Atla` akışını göster.
 
 ## `02:45 – 03:30` · Yetki, Rol ve IDOR Denemesi (`401` / `403` / `404`)
 
 - **Ekran:** Tarayıcı Geliştirici Araçları / Swagger veya `curl`/PowerShell terminal.
 - **Adımlar:**
   1. **Kimliksiz (`401`):** Token olmadan `GET /hesaplar` çağrısı -> `401 Unauthorized`.
-  2. **Rol yetkisizliği (`403`):** `yonetici` (`yonetici123`) ile giriş yapıp Yönetim Paneli'nde yalnızca varsayılan kategorileri ve anonim özeti göster; aynı token ile `GET /hesaplar` veya `GET /islemler` çağrısında **`403 Forbidden`** döndüğünü göster.
+  2. **Rol yetkisizliği (`403`):** `yonetici` (`yonetici123`) ile giriş yapıp Yönetim Paneli'nde 5 anonim özet kutusunu ve Türkçe `Gider`/`Gelir` rozetli varsayılan kategorileri (onaylı `Arşive Al` akışını) göster; aynı token ile `GET /hesaplar` veya `GET /islemler` çağrısında **`403 Forbidden`** döndüğünü göster.
   3. **IDOR (`404`):** `ayse` token'ı ile `mehmet`'e ait bir hesap/işlem ID'sine erişim denemesi -> varlığı gizleyen **`404 Not Found`**.
 
 ## `03:30 – 04:00` · Hata ve Güvenlik Durumları (`409` / `422` / `429`)

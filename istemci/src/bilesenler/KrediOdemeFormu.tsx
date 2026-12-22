@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import type { Hesap, KrediEkstre, OdemeTipi } from '../tipler.ts';
 import {
   kurusaCevir,
@@ -16,12 +17,20 @@ interface KrediOdemeFormuProps {
     tutarKurus: number | null;
     tarih: string;
     aciklama: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onKapat: () => void;
 }
 
 function bugunIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  const simdi = new Date();
+  const yil = simdi.getFullYear();
+  const ay = String(simdi.getMonth() + 1).padStart(2, '0');
+  const gun = String(simdi.getDate()).padStart(2, '0');
+  return `${yil}-${ay}-${gun}`;
+}
+
+function odemeKaynagiTuruEtiketi(tur: Hesap['tur']): string {
+  return tur === 'banka' ? 'Banka' : 'Nakit';
 }
 
 export function KrediOdemeFormu({
@@ -31,23 +40,24 @@ export function KrediOdemeFormu({
   onOde,
   onKapat,
 }: KrediOdemeFormuProps) {
-  const varsayilanTip: OdemeTipi =
-    ekstre.kalanAsgariOdemeKurus > 0 ? 'asgari' : 'tam';
   const [odemeHesapId, setOdemeHesapId] = useState<string>(
     String(odemeHesaplari[0]?.id ?? ''),
   );
-  const [odemeTipi, setOdemeTipi] = useState<OdemeTipi>(varsayilanTip);
+  const [odemeTipi, setOdemeTipi] = useState<OdemeTipi>(
+    ekstre.kalanAsgariOdemeKurus > 0 ? 'asgari' : 'tam',
+  );
   const [ozelTutarMetin, setOzelTutarMetin] = useState(
     ekstre.kalanAsgariOdemeKurus > 0
       ? kurusuGirdiMetnineCevir(ekstre.kalanAsgariOdemeKurus)
       : kurusuGirdiMetnineCevir(ekstre.kalanEkstreBorcuKurus),
   );
-  const [tarih, setTarih] = useState(bugunIso());
+  const [tarih, setTarih] = useState(bugunIso);
   const [aciklama, setAciklama] = useState('');
   const [formHatasi, setFormHatasi] = useState<string | null>(null);
 
+  // Form alanları yalnızca farklı bir ekstre seçildiğinde sıfırlanır;
+  // başarısız ödeme sonrasında kullanıcının girdiği bilgiler korunur.
   useEffect(() => {
-    setOdemeHesapId(String(odemeHesaplari[0]?.id ?? ''));
     const baslangicTip: OdemeTipi =
       ekstre.kalanAsgariOdemeKurus > 0 ? 'asgari' : 'tam';
     setOdemeTipi(baslangicTip);
@@ -56,8 +66,21 @@ export function KrediOdemeFormu({
         ? kurusuGirdiMetnineCevir(ekstre.kalanAsgariOdemeKurus)
         : kurusuGirdiMetnineCevir(ekstre.kalanEkstreBorcuKurus),
     );
+    setTarih(bugunIso());
+    setAciklama('');
     setFormHatasi(null);
-  }, [ekstre.id, ekstre.kalanAsgariOdemeKurus, ekstre.kalanEkstreBorcuKurus, odemeHesaplari]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ekstre.id]);
+
+  // Seçili ödeme kaynağı boşsa veya listeden kalkmışsa ilk uygun hesabı seç.
+  useEffect(() => {
+    setOdemeHesapId((mevcut) => {
+      if (mevcut && odemeHesaplari.some((h) => String(h.id) === mevcut)) {
+        return mevcut;
+      }
+      return String(odemeHesaplari[0]?.id ?? '');
+    });
+  }, [odemeHesaplari]);
 
   const seciliHesap = odemeHesaplari.find(
     (h) => String(h.id) === odemeHesapId,
@@ -72,7 +95,7 @@ export function KrediOdemeFormu({
       ? Math.min(ekstre.kalanAsgariOdemeKurus, ekstre.guncelKartBorcuKurus)
       : odemeTipi === 'tam'
         ? azamiOdenebilir
-        : kurusaCevir(ozelTutarMetin) ?? 0;
+        : (kurusaCevir(ozelTutarMetin) ?? 0);
 
   const yetersizBakiye =
     seciliHesap !== undefined &&
@@ -84,6 +107,7 @@ export function KrediOdemeFormu({
 
   async function gonder(olay: FormEvent) {
     olay.preventDefault();
+    if (gonderiliyor) return;
     setFormHatasi(null);
 
     const hesapId = Number(odemeHesapId);
@@ -100,7 +124,9 @@ export function KrediOdemeFormu({
     if (odemeTipi === 'ozel') {
       tutarKurus = kurusaCevir(ozelTutarMetin);
       if (tutarKurus === null) {
-        setFormHatasi('Özel ödeme tutarını geçerli Türkçe ondalık biçiminde girin (ör. 1250,00).');
+        setFormHatasi(
+          'Özel ödeme tutarını geçerli Türkçe ondalık biçiminde girin (ör. 1250,00).',
+        );
         return;
       }
       if (tutarKurus > ekstre.kalanEkstreBorcuKurus) {
@@ -127,89 +153,103 @@ export function KrediOdemeFormu({
   }
 
   return (
-    <form className="form-yigini" onSubmit={(e) => void gonder(e)}>
-      {formHatasi && <div className="hata-kutusu">{formHatasi}</div>}
+    <form className="kredi-form-kutu" onSubmit={(e) => void gonder(e)}>
+      <dl className="kredi-odeme-ozet">
+        <div>
+          <dt>Kalan Ekstre Borcu</dt>
+          <dd className="metin-tehlike">
+            {tlBicimle(ekstre.kalanEkstreBorcuKurus)}
+          </dd>
+        </div>
+        <div>
+          <dt>Güncel Kart Borcu</dt>
+          <dd>{tlBicimle(ekstre.guncelKartBorcuKurus)}</dd>
+        </div>
+        <div>
+          <dt>Kalan Asgari</dt>
+          <dd>{tlBicimle(ekstre.kalanAsgariOdemeKurus)}</dd>
+        </div>
+      </dl>
 
-      <p className="bilgi">
-        <strong>{ekstre.krediHesapAdi}</strong> · {ekstre.donem} dönemi |
-        Kalan ekstre borcu: <strong>{tlBicimle(ekstre.kalanEkstreBorcuKurus)}</strong> |
-        Güncel kart borcu: <strong>{tlBicimle(ekstre.guncelKartBorcuKurus)}</strong> |
-        Kalan asgari: <strong>{tlBicimle(ekstre.kalanAsgariOdemeKurus)}</strong>
-      </p>
+      {formHatasi && (
+        <div className="hata-kutusu" role="alert">
+          {formHatasi}
+        </div>
+      )}
 
       {odemeHesaplari.length === 0 ? (
-        <div className="hata-kutusu">
-          Ödeme için aktif bir nakit veya banka hesabınız bulunmuyor. Önce
-          Hesaplar sayfasından nakit/banka hesabı ekleyin.
+        <div className="hata-kutusu" role="alert">
+          Ödeme için aktif bir nakit veya banka hesabınız bulunmuyor. Önce{' '}
+          <Link to="/hesaplar">Hesaplar</Link> sayfasından nakit veya banka
+          hesabı ekleyin.
         </div>
       ) : (
         <>
-          <div className="form-satiri">
-            <label className="form-alani">
-              Ödeme Türü
-              <select
-                value={odemeTipi}
-                onChange={(e) => setOdemeTipi(e.target.value as OdemeTipi)}
+          <label className="islem-filtre-alan">
+            <span>Ödeme Seçeneği</span>
+            <select
+              value={odemeTipi}
+              onChange={(e) => setOdemeTipi(e.target.value as OdemeTipi)}
+            >
+              <option
+                value="asgari"
+                disabled={ekstre.kalanAsgariOdemeKurus === 0}
               >
-                <option
-                  value="asgari"
-                  disabled={ekstre.kalanAsgariOdemeKurus === 0}
-                >
-                  Asgari Ödeme ({tlBicimle(ekstre.kalanAsgariOdemeKurus)})
-                </option>
-                <option
-                  value="tam"
-                  disabled={ekstre.kalanEkstreBorcuKurus === 0}
-                >
-                  Tam Ödeme ({tlBicimle(azamiOdenebilir)})
-                </option>
-                <option value="ozel">Özel Tutar</option>
-              </select>
-            </label>
-
-            <label className="form-alani">
-              Ödeme Kaynağı (Nakit / Banka)
-              <select
-                value={odemeHesapId}
-                onChange={(e) => setOdemeHesapId(e.target.value)}
+                Asgari Ödeme ({tlBicimle(ekstre.kalanAsgariOdemeKurus)})
+              </option>
+              <option
+                value="tam"
+                disabled={ekstre.kalanEkstreBorcuKurus === 0}
               >
-                {odemeHesaplari.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.ad} ({h.tur}) — Bakiye: {tlBicimle(h.guncelBakiyeKurus)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                Tam Ödeme ({tlBicimle(azamiOdenebilir)})
+              </option>
+              <option value="ozel">Özel Tutar</option>
+            </select>
+          </label>
 
-            <label className="form-alani">
-              Ödeme Tarihi
+          {odemeTipi === 'ozel' && (
+            <label className="islem-filtre-alan">
+              <span>
+                Özel Ödeme Tutarı (TL — en fazla {tlBicimle(azamiOdenebilir)})
+              </span>
               <input
-                type="date"
-                value={tarih}
-                onChange={(e) => setTarih(e.target.value)}
+                type="text"
+                inputMode="decimal"
+                placeholder="ör. 1200,00"
+                value={ozelTutarMetin}
+                onChange={(e) => setOzelTutarMetin(e.target.value)}
                 required
               />
             </label>
-          </div>
-
-          {odemeTipi === 'ozel' && (
-            <div className="form-satiri">
-              <label className="form-alani">
-                Özel Ödeme Tutarı (TL — en fazla {tlBicimle(azamiOdenebilir)})
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="ör. 1200,00"
-                  value={ozelTutarMetin}
-                  onChange={(e) => setOzelTutarMetin(e.target.value)}
-                  required
-                />
-              </label>
-            </div>
           )}
 
-          <label className="form-alani">
-            Açıklama (isteğe bağlı)
+          <label className="islem-filtre-alan">
+            <span>Ödeme Kaynağı (Nakit / Banka)</span>
+            <select
+              value={odemeHesapId}
+              onChange={(e) => setOdemeHesapId(e.target.value)}
+            >
+              {odemeHesaplari.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.ad} ({odemeKaynagiTuruEtiketi(h.tur)}) — Bakiye:{' '}
+                  {tlBicimle(h.guncelBakiyeKurus)}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="islem-filtre-alan">
+            <span>Ödeme Tarihi</span>
+            <input
+              type="date"
+              value={tarih}
+              onChange={(e) => setTarih(e.target.value)}
+              required
+            />
+          </label>
+
+          <label className="islem-filtre-alan">
+            <span>Açıklama (isteğe bağlı)</span>
             <input
               type="text"
               maxLength={255}
@@ -220,24 +260,25 @@ export function KrediOdemeFormu({
           </label>
 
           {yetersizBakiye && (
-            <div className="hata-kutusu">
-              Seçilen hesabın bakiyesi ({tlBicimle(seciliHesap.guncelBakiyeKurus)}) bu
-              ödeme tutarı ({tlBicimle(tahminiTutar)}) için yetersizdir; ödeme
-              yapılamaz ve kart borcunuz devam eder.
+            <div className="hata-kutusu" role="alert">
+              Seçilen hesabın bakiyesi (
+              {tlBicimle(seciliHesap.guncelBakiyeKurus)}) bu ödeme tutarı (
+              {tlBicimle(tahminiTutar)}) için yetersizdir; ödeme yapılamaz ve
+              kart borcunuz devam eder.
             </div>
           )}
 
           {!yetersizBakiye && asgariAltiKalacak && (
-            <div className="onay-kutusu">
-              Uyarı: Bu ödeme ile dönem içi toplam ödeme asgari ödeme
-              tutarının ({tlBicimle(ekstre.asgariOdemeKurus)}) altında kalacaktır.
-              Ödeme yine de kaydedilir ancak kalan borç devredebilir.
+            <div className="onay-kutusu" role="status">
+              Uyarı: Bu ödeme ile dönem içi toplam ödeme asgari ödeme tutarının
+              ({tlBicimle(ekstre.asgariOdemeKurus)}) altında kalacaktır. Ödeme
+              yine de kaydedilir ancak kalan borç sonraki döneme devredebilir.
             </div>
           )}
         </>
       )}
 
-      <div className="eylem-grubu">
+      <div className="tekrarlayan-form-eylem">
         <button
           type="submit"
           className="dugme-ana"
@@ -245,7 +286,12 @@ export function KrediOdemeFormu({
         >
           {gonderiliyor ? 'Ödeme İşleniyor…' : 'Ödemeyi Kaydet'}
         </button>
-        <button type="button" className="dugme-ikincil" onClick={onKapat}>
+        <button
+          type="button"
+          className="dugme-ikincil"
+          disabled={gonderiliyor}
+          onClick={onKapat}
+        >
           Kapat
         </button>
       </div>

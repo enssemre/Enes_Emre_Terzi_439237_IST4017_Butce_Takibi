@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   Hesap,
+  HesapTuru,
   Kategori,
   TekrarlayanFormGirdi,
   TekrarlayanIslem,
@@ -20,7 +21,21 @@ interface TekrarlayanFormuProps {
 }
 
 function bugunTarih(): string {
-  return new Date().toISOString().slice(0, 10);
+  const simdi = new Date();
+  const yil = simdi.getFullYear();
+  const ay = String(simdi.getMonth() + 1).padStart(2, '0');
+  const gun = String(simdi.getDate()).padStart(2, '0');
+  return `${yil}-${ay}-${gun}`;
+}
+
+function hesapTuruEtiketi(tur: HesapTuru): string {
+  if (tur === 'kredi') return 'Kredi Kartı';
+  if (tur === 'banka') return 'Banka';
+  return 'Nakit';
+}
+
+function kategoriTuruEtiketi(tur: 'gelir' | 'gider'): string {
+  return tur === 'gelir' ? 'Gelir' : 'Gider';
 }
 
 export function TekrarlayanFormu({
@@ -91,6 +106,7 @@ export function TekrarlayanFormu({
 
   async function gonder(e: FormEvent) {
     e.preventDefault();
+    if (kaydetYukleniyor) return;
     setYerelHata(null);
     if (!hesapId || !kategoriId) {
       setYerelHata('Aktif hesap ve kategori seçmelisiniz.');
@@ -98,7 +114,7 @@ export function TekrarlayanFormu({
     }
     const kurus = kurusaCevir(tutarMetni);
     if (kurus === null) {
-      setYerelHata('Geçerli bir pozitif TL tutarı girin (ör. 1.250,50).');
+      setYerelHata('Geçerli bir pozitif TL tutarı girin (ör. 1250,50).');
       return;
     }
     const temizAciklama = aciklama.trim();
@@ -121,11 +137,15 @@ export function TekrarlayanFormu({
   }
 
   return (
-    <form onSubmit={gonder} className="form-duzeni">
-      {yerelHata && <div className="hata-kutusu">{yerelHata}</div>}
+    <form onSubmit={gonder} className="tekrarlayan-form-kutu">
+      {yerelHata && (
+        <div className="hata-kutusu" role="alert">
+          {yerelHata}
+        </div>
+      )}
 
-      <div className="form-satiri">
-        <label className="form-alani">
+      <div className="tekrarlayan-form-izgara">
+        <label className="islem-filtre-alan tekrarlayan-aciklama-alan">
           <span>Açıklama (Kira, Abonelik vb.)</span>
           <input
             type="text"
@@ -137,7 +157,7 @@ export function TekrarlayanFormu({
           />
         </label>
 
-        <label className="form-alani">
+        <label className="islem-filtre-alan">
           <span>Ödeme Kaynağı / Hesap</span>
           <select
             value={hesapId}
@@ -146,13 +166,13 @@ export function TekrarlayanFormu({
           >
             {hesaplar.map((h) => (
               <option key={h.id} value={h.id}>
-                {h.ad} ({h.tur})
+                {h.ad} ({hesapTuruEtiketi(h.tur)})
               </option>
             ))}
           </select>
         </label>
 
-        <label className="form-alani">
+        <label className="islem-filtre-alan">
           <span>Kategori</span>
           <select
             value={kategoriId}
@@ -161,18 +181,18 @@ export function TekrarlayanFormu({
           >
             {uygunKategoriler.map((k) => (
               <option key={k.id} value={k.id}>
-                {k.ad} ({k.tur})
+                {k.ad} ({kategoriTuruEtiketi(k.tur)})
               </option>
             ))}
           </select>
         </label>
 
-        <label className="form-alani">
+        <label className="islem-filtre-alan">
           <span>Aylık Tutar (TL)</span>
           <input
             type="text"
             inputMode="decimal"
-            placeholder="1.250,00"
+            placeholder="1250,00"
             value={tutarMetni}
             onChange={(e) => setTutarMetni(e.target.value)}
             required
@@ -180,8 +200,8 @@ export function TekrarlayanFormu({
         </label>
 
         {!duzenlenen ? (
-          <label className="form-alani">
-            <span>İlk Vade / Başlangıç Tarihi</span>
+          <label className="islem-filtre-alan">
+            <span>İlk Vade / Başlangıç</span>
             <input
               type="date"
               value={baslangicTarihi}
@@ -190,26 +210,30 @@ export function TekrarlayanFormu({
             />
           </label>
         ) : (
-          <div className="form-alani">
-            <span>Sıradaki Vade Tarihi</span>
+          <label className="islem-filtre-alan">
+            <span>Sıradaki Vade</span>
             <input type="text" value={duzenlenen.sonrakiTarih} disabled />
-          </div>
+          </label>
         )}
       </div>
 
-      {seciliHesap?.tur === 'kredi' && (
-        <p className="bilgi">
-          Kredi kartı hesabında yalnızca gider kategorileri seçilebilir.
-        </p>
-      )}
-      {duzenlenen && (
-        <p className="bilgi">
-          Şablonu veya ödeme kaynağını düzenlemek geçmişte oluşturulmuş
-          işlemleri etkilemez.
-        </p>
+      {(seciliHesap?.tur === 'kredi' || duzenlenen) && (
+        <div className="tekrarlayan-form-notlar">
+          {seciliHesap?.tur === 'kredi' && (
+            <p className="bilgi">
+              Kredi kartı hesabında yalnızca gider kategorileri seçilebilir.
+            </p>
+          )}
+          {duzenlenen && (
+            <p className="bilgi">
+              Şablonu veya ödeme kaynağını düzenlemek geçmişte oluşturulmuş
+              işlemleri etkilemez.
+            </p>
+          )}
+        </div>
       )}
 
-      <div className="eylem-grubu">
+      <div className="tekrarlayan-form-eylem">
         <button
           type="submit"
           className="dugme-ana"
@@ -219,12 +243,13 @@ export function TekrarlayanFormu({
             ? 'Kaydediliyor…'
             : duzenlenen
               ? 'Şablonu Güncelle'
-              : 'Tekrarlayan Şablon Ekle'}
+              : '+ Tekrarlayan Şablon Ekle'}
         </button>
         {duzenlenen && onIptal && (
           <button
             type="button"
             className="dugme-ikincil"
+            disabled={kaydetYukleniyor}
             onClick={onIptal}
           >
             Vazgeç

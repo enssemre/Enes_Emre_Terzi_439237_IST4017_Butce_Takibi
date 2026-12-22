@@ -23,6 +23,16 @@ function bugununTarihi(): string {
   return `${yil}-${ay}-${gun}`;
 }
 
+function hesapTuruEtiketi(tur: Hesap['tur']): string {
+  if (tur === 'nakit') return 'Nakit';
+  if (tur === 'banka') return 'Banka';
+  return 'Kredi Kartı';
+}
+
+function kategoriTuruEtiketi(tur: KategoriTuru): string {
+  return tur === 'gelir' ? 'Gelir' : 'Gider';
+}
+
 export function IslemFormu({
   mevcutIslem,
   varsayilanTur = null,
@@ -69,6 +79,7 @@ export function IslemFormu({
 
   async function formGonder(e: FormEvent) {
     e.preventDefault();
+    if (gonderiliyor) return;
     setYerelHata(null);
 
     if (!hesapId || !kategoriId) {
@@ -110,7 +121,7 @@ export function IslemFormu({
           <option value="">Hesap seçin</option>
           {hesaplar.map((h) => (
             <option key={h.id} value={h.id}>
-              {h.ad} ({h.tur})
+              {h.ad} ({hesapTuruEtiketi(h.tur)})
             </option>
           ))}
         </select>
@@ -126,7 +137,7 @@ export function IslemFormu({
           <option value="">Kategori seçin</option>
           {kategoriler.map((k) => (
             <option key={k.id} value={k.id}>
-              {k.ad} ({k.tur})
+              {k.ad} ({kategoriTuruEtiketi(k.tur)})
             </option>
           ))}
         </select>
@@ -134,7 +145,16 @@ export function IslemFormu({
 
       {seciliKategori && (
         <p className="bilgi">
-          İşlem türü: <strong>{seciliKategori.tur.toUpperCase()}</strong>
+          İşlem türü:{' '}
+          <span
+            className={
+              seciliKategori.tur === 'gelir'
+                ? 'rozet rozet-basari'
+                : 'rozet rozet-tehlike'
+            }
+          >
+            {kategoriTuruEtiketi(seciliKategori.tur)}
+          </span>
         </p>
       )}
 

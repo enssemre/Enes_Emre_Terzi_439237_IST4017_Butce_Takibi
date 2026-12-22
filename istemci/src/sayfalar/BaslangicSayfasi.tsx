@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { genelBakisGetir } from '../api/butceler.ts';
 import { ApiHatasi } from '../api/istemci.ts';
 import {
@@ -27,9 +27,30 @@ function bugununAyi(): string {
   return `${yil}-${ay}`;
 }
 
+function gecerliAyCoz(deger: string | null): string {
+  if (deger && /^\d{4}-(0[1-9]|1[0-2])$/.test(deger)) {
+    return deger;
+  }
+  return bugununAyi();
+}
+
 export function BaslangicSayfasi() {
   const { kullanici, token } = useOturum();
-  const [seciliAy, setSeciliAy] = useState<string>(bugununAyi);
+  const [aramaParametreleri, setAramaParametreleri] = useSearchParams();
+  const seciliAy = gecerliAyCoz(aramaParametreleri.get('ay'));
+
+  const ayGuncelle = useCallback(
+    (yeniAy: string) => {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(yeniAy)) return;
+      setAramaParametreleri((onceki) => {
+        const yeni = new URLSearchParams(onceki);
+        yeni.set('ay', yeniAy);
+        return yeni;
+      });
+    },
+    [setAramaParametreleri],
+  );
+
   const [durum, setDurum] = useState<GenelBakisDurumu>(() => ({
     ay: seciliAy,
     veri: null,
@@ -144,17 +165,16 @@ export function BaslangicSayfasi() {
   return (
     <div className="sayfa-izgarasi">
       <section className="kart">
-        <div className="sekme-satiri">
-          <div>
-            <h1>Genel Bakış</h1>
-            <p className="bilgi">
-              Hoş geldiniz, <strong>{kullanici?.ad} {kullanici?.soyad}</strong>.
-              Aylık gelir/gider, bütçe ve kategori analizi seçili aya göre;
-              nakit/banka, kredi borcu ve net bakiye ise güncel hesap
-              durumunuza göre gösterilir.
-            </p>
-          </div>
+        <div className="genel-bakis-ust-bilgi">
+          <h1>Genel Bakış</h1>
+          <p className="bilgi">
+            Hoş geldiniz, <strong>{kullanici?.ad} {kullanici?.soyad}</strong>.
+            Seçili döneme ait gelir-gider dengenizi, harcama dağılımınızı ve
+            güncel hesap bakiyelerinizi bu ekrandan izleyebilirsiniz.
+          </p>
+        </div>
 
+        <div className="genel-bakis-arac-cubugu">
           <div className="eylem-grubu">
             <Link
               to="/islemler/yeni?tur=gelir"
@@ -166,36 +186,37 @@ export function BaslangicSayfasi() {
               + Gider Ekle
             </Link>
           </div>
-        </div>
 
-        <div className="ay-secici-cubugu">
-          <button
-            type="button"
-            className="dugme-ikincil"
-            onClick={() => setSeciliAy((onceki) => ayDegistir(onceki, -1))}
+          <div
+            className="ay-secici-kompakt"
+            role="group"
+            aria-label="Dönem seçici"
           >
-            ← Önceki Ay
-          </button>
-          <label className="form-alani ay-alani">
-            <span>İncelenen Ay</span>
-            <input
-              type="month"
-              aria-label="İncelenen Ay"
-              value={seciliAy}
-              onChange={(e) => {
-                if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-                  setSeciliAy(e.target.value);
-                }
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="dugme-ikincil"
-            onClick={() => setSeciliAy((onceki) => ayDegistir(onceki, 1))}
-          >
-            Sonraki Ay →
-          </button>
+            <button
+              type="button"
+              className="dugme-ikincil ay-secici-dugme"
+              onClick={() => ayGuncelle(ayDegistir(seciliAy, -1))}
+            >
+              ← Önceki
+            </button>
+            <label className="ay-secici-etiket">
+              <span className="ekran-okuyucu">İncelenen Ay</span>
+              <input
+                type="month"
+                className="ay-secici-girdi"
+                aria-label="İncelenen ay"
+                value={seciliAy}
+                onChange={(e) => ayGuncelle(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="dugme-ikincil ay-secici-dugme"
+              onClick={() => ayGuncelle(ayDegistir(seciliAy, 1))}
+            >
+              Sonraki →
+            </button>
+          </div>
         </div>
       </section>
 
@@ -376,7 +397,7 @@ export function BaslangicSayfasi() {
               <div className="sekme-satiri">
                 <h2>Kategori Bazında Harcama Dağılımı ({veri.ay})</h2>
                 <Link
-                  to="/butceler"
+                  to={`/butceler?ay=${veri.ay}`}
                   className="dugme-ikincil baglanti-ikincil"
                 >
                   Bütçeleri Yönet
@@ -387,27 +408,31 @@ export function BaslangicSayfasi() {
               />
             </section>
 
-            <section className="kart">
-              <div className="sekme-satiri">
-                <h2>Aylık Bütçe Kullanım Çubukları ({veri.ay})</h2>
+            <section className="kart butce-kompakt-kart">
+              <div className="butce-kompakt-ust">
+                <h2 className="butce-kompakt-baslik-ana">
+                  Aylık Bütçe Durumu ({veri.ay})
+                </h2>
                 <Link
-                  to="/butceler"
-                  className="dugme-ikincil baglanti-ikincil"
+                  to={`/butceler?ay=${veri.ay}`}
+                  className="butce-kompakt-baglanti"
                 >
-                  Yeni Bütçe Tanımla
+                  Bütçeleri Yönet →
                 </Link>
               </div>
               {veri.butceler.length === 0 ? (
-                <p className="bilgi">
+                <p className="bilgi butce-kompakt-bos">
                   Seçili ay için tanımlanmış gider bütçesi bulunmuyor.{' '}
-                  <Link to="/butceler">Bütçeler</Link> sayfasından gider
-                  kategorileri için aylık sınır belirleyebilirsiniz.
+                  <Link to={`/butceler?ay=${veri.ay}`}>
+                    Gider kategorisine bütçe ekleyin
+                  </Link>
+                  .
                 </p>
               ) : (
-                <ul className="liste-kutusu">
+                <ul className="butce-kompakt-izgara">
                   {veri.butceler.map((b) => (
-                    <li key={b.id} className="liste-ogesi butce-satiri-oge">
-                      <div className="butce-satiri-baslik">
+                    <li key={b.id} className="butce-kompakt-oge">
+                      <div className="butce-kompakt-baslik">
                         <div>
                           <strong>{b.kategoriAdi}</strong>
                           {b.kategoriArsivliMi && (
@@ -428,7 +453,7 @@ export function BaslangicSayfasi() {
               )}
             </section>
 
-            <div className="iki-sutun-izgara">
+            <div className="iki-sutun-izgara hesap-islem-izgara">
               <section className="kart">
                 <div className="sekme-satiri">
                   <h2>Aktif Hesaplar ({veri.hesaplar.length})</h2>
@@ -498,7 +523,7 @@ export function BaslangicSayfasi() {
                 )}
               </section>
 
-              <section className="kart">
+              <section className="kart son-islemler-karti">
                 <div className="sekme-satiri">
                   <h2>Son İşlemler ({veri.ay})</h2>
                   <Link
@@ -514,53 +539,59 @@ export function BaslangicSayfasi() {
                     yollardan gelir veya gider ekleyebilirsiniz.
                   </p>
                 ) : (
-                  <ul className="liste-kutusu">
-                    {veri.sonIslemler.map((islem) => (
-                      <li key={islem.id} className="liste-ogesi">
-                        <div>
+                  <div
+                    className="son-islemler-kaydirma"
+                    tabIndex={0}
+                    aria-label="Son işlemler listesi"
+                  >
+                    <ul className="liste-kutusu">
+                      {veri.sonIslemler.map((islem) => (
+                        <li key={islem.id} className="liste-ogesi">
                           <div>
-                            <strong>{islem.tarih}</strong> ·{' '}
-                            <span
-                              className={
-                                islem.kategoriSilindiMi ||
-                                islem.tur === 'kredi_faizi'
-                                  ? 'rozet rozet-uyari'
-                                  : 'rozet'
-                              }
-                            >
-                              {islem.kategoriAdi}
-                            </span>
-                            {islem.eksiBakiyeUyari && (
-                              <span className="rozet rozet-tehlike">
-                                Eksi Bakiye
+                            <div>
+                              <strong>{islem.tarih}</strong> ·{' '}
+                              <span
+                                className={
+                                  islem.kategoriSilindiMi ||
+                                  islem.tur === 'kredi_faizi'
+                                    ? 'rozet rozet-uyari'
+                                    : 'rozet'
+                                }
+                              >
+                                {islem.kategoriAdi}
                               </span>
-                            )}
-                            {islem.asgariAltiUyari && (
-                              <span className="rozet rozet-uyari">
-                                Asgari Altı
-                              </span>
-                            )}
+                              {islem.eksiBakiyeUyari && (
+                                <span className="rozet rozet-tehlike">
+                                  Eksi Bakiye
+                                </span>
+                              )}
+                              {islem.asgariAltiUyari && (
+                                <span className="rozet rozet-uyari">
+                                  Asgari Altı
+                                </span>
+                              )}
+                            </div>
+                            <div className="bilgi">
+                              {islem.hesapAdi} —{' '}
+                              {islem.aciklama || 'Açıklama yok'}
+                            </div>
                           </div>
-                          <div className="bilgi">
-                            {islem.hesapAdi} —{' '}
-                            {islem.aciklama || 'Açıklama yok'}
-                          </div>
-                        </div>
-                        <strong
-                          className={
-                            islem.tur === 'gelir'
-                              ? 'metin-basari'
-                              : islem.tur === 'kredi_odemesi'
-                                ? 'bilgi'
-                                : 'metin-tehlike'
-                          }
-                        >
-                          {islem.tur === 'gelir' ? '+' : '-'}
-                          {tlBicimle(islem.tutarKurus)}
-                        </strong>
-                      </li>
-                    ))}
-                  </ul>
+                          <strong
+                            className={
+                              islem.tur === 'gelir'
+                                ? 'metin-basari'
+                                : islem.tur === 'kredi_odemesi'
+                                  ? 'bilgi'
+                                  : 'metin-tehlike'
+                            }
+                          >
+                            {islem.tur === 'gelir' ? '+' : '-'}
+                            {tlBicimle(islem.tutarKurus)}
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </section>
             </div>

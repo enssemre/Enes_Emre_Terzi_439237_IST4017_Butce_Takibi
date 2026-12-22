@@ -22,6 +22,20 @@ import {
 } from '../yardimcilar/csvYardimcilari.ts';
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
 
+const AZAMI_CSV_BOYUTU_BAYT = 2 * 1024 * 1024;
+
+function hesapTuruEtiketi(tur: Hesap['tur']): string {
+  if (tur === 'nakit') return 'Nakit';
+  if (tur === 'banka') return 'Banka';
+  return 'Kredi Kartı';
+}
+
+function islemTuruEtiketi(tur: CsvOnizlemeSatiri['tur'], hamTur: string): string {
+  if (tur === 'gelir') return 'Gelir';
+  if (tur === 'gider') return 'Gider';
+  return hamTur || '-';
+}
+
 function durumEtiketi(durum: CsvOnizlemeSatiri['durum']): string {
   if (durum === 'aktarilabilir') return 'Aktarılabilir';
   if (durum === 'supheli_tekrar') return 'Şüpheli Tekrar';
@@ -144,6 +158,13 @@ export function CsvAktarimSayfasi() {
       setBasliklar([]);
       return;
     }
+    if (yeniDosya.size > AZAMI_CSV_BOYUTU_BAYT) {
+      setDosya(null);
+      setDosyaMetni('');
+      setBasliklar([]);
+      setHata('CSV dosyası en fazla 2 MB olabilir.');
+      return;
+    }
     const icerik = await yeniDosya.text();
     setDosyaMetni(icerik);
     baslikVeOneriGuncelle(icerik);
@@ -159,7 +180,7 @@ export function CsvAktarimSayfasi() {
 
   async function onizlemeGonder(e: FormEvent) {
     e.preventDefault();
-    if (!token || !dosya || !hesapId) return;
+    if (!token || !dosya || !hesapId || onizlemeYukleniyor) return;
     setHata(null);
     setSonuc(null);
     setOnizlemeYukleniyor(true);
@@ -217,7 +238,7 @@ export function CsvAktarimSayfasi() {
   }
 
   async function secilenleriAktar() {
-    if (!token || !onizleme) return;
+    if (!token || !onizleme || kayitYukleniyor) return;
     const secilenGirdiler: CsvAktarimSatirGirdi[] = [];
 
     for (const satir of onizleme.satirlar) {
@@ -288,7 +309,9 @@ export function CsvAktarimSayfasi() {
             <p className="bilgi">
               CSV dosyanızın sütunlarını eşleştirip önizleyin. Şüpheli tekrarlar
               ve hatalı satırlar işaretlenir ancak seçilemez; yalnızca
-              onayladığınız geçerli satırlar tek transaction içinde kaydedilir.
+              onayladığınız geçerli satırlar tek işlem bütünlüğünde (hata
+              hâlinde tümü geri alınacak biçimde) kaydedilir. En fazla 2 MB
+              dosya yükleyebilirsiniz.
             </p>
           </div>
           <Link to="/islemler" className="dugme-ikincil">
@@ -342,7 +365,7 @@ export function CsvAktarimSayfasi() {
               >
                 {hesaplar.map((h) => (
                   <option key={h.id} value={h.id}>
-                    {h.ad} ({h.tur})
+                    {h.ad} ({hesapTuruEtiketi(h.tur)})
                   </option>
                 ))}
               </select>
@@ -565,7 +588,7 @@ export function CsvAktarimSayfasi() {
                         </span>
                       </td>
                       <td>{satir.tarih ?? satir.hamTarih}</td>
-                      <td>{satir.tur ?? (satir.hamTur || '-')}</td>
+                      <td>{islemTuruEtiketi(satir.tur, satir.hamTur)}</td>
                       <td>
                         {satir.tutarKurus !== null
                           ? tlBicimle(satir.tutarKurus)

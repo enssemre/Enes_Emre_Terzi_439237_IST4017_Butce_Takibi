@@ -6,6 +6,10 @@ import { useOturum } from '../hooks/useOturum.ts';
 import type { HesapTuru } from '../tipler.ts';
 import { kurusaCevir } from '../yardimcilar/paraFormat.ts';
 
+function utf8BaytUzunlugu(metin: string): number {
+  return new TextEncoder().encode(metin).length;
+}
+
 function sifirVeyaPozitifKurusaCevir(metin: string): number | null {
   const temiz = metin.trim();
   if (temiz === '' || temiz === '0' || temiz === '0,0' || temiz === '0,00') {
@@ -37,7 +41,17 @@ export function KayitSayfasi() {
 
   async function formGonder(e: FormEvent) {
     e.preventDefault();
+    if (gonderiliyor) return;
     setHata(null);
+
+    if (sifre.length < 8) {
+      setHata('Şifre en az 8 karakter olmalıdır.');
+      return;
+    }
+    if (sifre.length > 72 || utf8BaytUzunlugu(sifre) > 72) {
+      setHata('Şifre en fazla 72 karakter ve 72 UTF-8 bayt olabilir.');
+      return;
+    }
 
     const acilisKurus = sifirVeyaPozitifKurusaCevir(acilisTutari);
     if (acilisKurus === null) {
@@ -124,7 +138,7 @@ export function KayitSayfasi() {
             />
           </label>
           <label className="form-alani">
-            <span>Şifre (en az 8 karakter)</span>
+            <span>Şifre (en az 8 karakter, en fazla 72 UTF-8 bayt)</span>
             <input
               type="password"
               value={sifre}
