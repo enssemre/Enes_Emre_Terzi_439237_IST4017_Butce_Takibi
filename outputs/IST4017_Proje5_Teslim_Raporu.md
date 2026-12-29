@@ -13,7 +13,7 @@
 
 Kişisel Bütçe Takibi; kullanıcıların nakit, banka ve kredi hesaplarını, gelir/gider hareketlerini, gider odaklı aylık bütçelerini, CSV dışa/içe aktarımını ve aylık tekrarlayan işlem şablonlarını yönetebildiği tam yığın (full-stack) bir web uygulamasıdır.
 
-Proje, resmi ders PDF'sine daha yakın ve sunumda kolay açıklanabilir olması için sadeleştirilmiştir: kredi kartı ekstre/limit/ödeme/faiz devri ve 30 günlük arşiv/arka plan temizlik görevi kaldırılmış; **Z1–Z8**, **O1–O10** ve beş ek puan maddesinin tamamı (**E1–E5**) korunmuştur:
+Projede kredi kartı ekstre, limit, ödeme ve faiz devri ile 30 günlük arşiv ve arka plan temizlik işlevleri yer almıyor. Dersin zorunlu maddeleri (Z1–Z8), önerilen maddeleri (O1–O10) ve ek puan özellikleri (E1–E5) aşağıda özetlenmiştir.
 
 | Ek Puan | Özellik | Kısa Özet |
 | :--- | :--- | :--- |

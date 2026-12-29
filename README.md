@@ -217,8 +217,3 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Bilinen Eksikler ve Teslim Öncesi Kalan İşler
-
-- Yerel geliştirme makinesinde Docker kurulu olmadığı için `docker compose up --build -d` canlı doğrulaması bu ortamda çalıştırılamamıştır.
-- Sadeleştirme dalı (`feature/sadelestirme-pdf-uyumu`) henüz push edilmediği için yeni GitHub Actions CI koşusu çalışmamıştır.
-- Güncel 12 ekran görüntüsü (`outputs/ekran_goruntuleri/`, Şekil 6 = `/profil`) ve 4–8 sayfalık aday teslim PDF'si (`outputs/IST4017_Proje5_Teslim_Raporu_Aday.pdf`) oluşturulmuştur; 3–5 dakikalık sesli demo kaydı, öğrenci YZ kullanım beyanı onayı, Teams ekip/tarih bilgisinin girilmesi ve commit/merge/push onayı beklenmektedir.
