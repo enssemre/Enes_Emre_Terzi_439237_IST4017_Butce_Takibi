@@ -1,11 +1,21 @@
-"""Finans hesabı yönetimi, sunucu bakiye hesabı ve 30 günlük arşiv servisi.
+"""Finans hesabı yönetimi ve sunucuda ortak bakiye hesabı servisi.
+
+Tüm hesap türleri (`nakit`, `banka`, `kredi`) aynı temel formülle hesaplanır:
+    guncel_bakiye = acilis_kurus + gelir - gider - giden_kredi_odemesi + gelen_kredi_odemesi
+
+Kredi hesaplarında:
+- `gider` (harcama) bakiyeyi düşürür ve negatif bakiye/borcu artırır
+  (ör. 0,00 TL üzerine 1200,00 TL gider -> -1200,00 TL).
+- `gelir` (geri ödeme/iade) bakiyeyi artırarak borcu azaltır
+  (ör. -1200,00 TL üzerine 500,00 TL gelir -> -700,00 TL).
+Eski veritabanlarından kalan `kredi_odemesi` satırları da bakiye etkisini
+koruyacak şekilde kaynak hesaptan düşülür ve `karsi_hesap_id` hesabına eklenir.
 
 Tüm sorgular oturumdaki `kullanici_id` ile süzülür; başka kullanıcıya ait bir
 hesap istendiğinde bilgi sızdırmamak için 404 döndürülür.
 """
 
 from datetime import datetime, timezone
-from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select, update
@@ -17,17 +27,9 @@ from app.modeller import (
     HesapIslemGecmisiCikti,
     HesapOlusturGirdi,
     HesapOzetiCikti,
-    TopluArsivleCikti,
-    TopluArsivleGirdi,
 )
-from app.orm_modeller import HesapDB, IslemDB, KrediEkstresiDB, TekrarlayanIslemDB
-from app.servisler.arsiv_servisi import (
-    arsiv_zamanlari_hesapla,
-    suresi_dolan_arsivleri_temizle,
-)
+from app.orm_modeller import HesapDB, IslemDB, TekrarlayanIslemDB
 from app.servisler.rapor_servisi import hesap_etiketi_coz, kategori_etiketi_coz
-
-HesapDurumFiltresi = Literal["aktif", "arsiv", "tumu"]
 
 
 class HesapServisi:
@@ -47,30 +49,24 @@ class HesapServisi:
         return hesap
 
     def aktif_hesap_dogrula(self, hesap_id: int) -> HesapDB:
-        """Arşivlenmiş hesapla yeni işlem yapılmasını 409 ile engeller."""
-        hesap = self._hesap_getir(hesap_id)
-        if hesap.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş hesapla yeni işlem yapılamaz",
-            )
-        return hesap
+        """Hesabın oturumdaki kullanıcıya ait olduğunu doğrular (değilse 404)."""
+        return self._hesap_getir(hesap_id)
 
-    def _bakiye_haritasi_hesapla(
+    def _bakiye_ve_islem_sayisi_haritasi(
         self, hesaplar: list[HesapDB]
     ) -> dict[int, tuple[int, int]]:
-        """Tüm verilen hesaplar için güncel bakiye ve borç tutarlarını kuruş olarak hesaplar."""
+        """Verilen hesaplar için `(guncel_bakiye_kurus, islem_sayisi)` döner."""
         if not hesaplar:
             return {}
 
         hesap_idleri = [h.id for h in hesaplar]
 
-        # Birincil hesap hareketleri tek sorguda toplanır.
         birincil_satirlar = self.db.execute(
             select(
                 IslemDB.hesap_id,
                 IslemDB.tur,
                 func.coalesce(func.sum(IslemDB.tutar_kurus), 0),
+                func.count(IslemDB.id),
             )
             .where(
                 IslemDB.kullanici_id == self.kullanici_id,
@@ -79,16 +75,21 @@ class HesapServisi:
             .group_by(IslemDB.hesap_id, IslemDB.tur)
         ).all()
 
-        birincil_toplam: dict[tuple[int, str], int] = {
-            (hesap_id, tur): int(toplam)
-            for hesap_id, tur, toplam in birincil_satirlar
-        }
+        birincil_toplam: dict[tuple[int, str], int] = {}
+        islem_sayilari: dict[int, int] = {h_id: 0 for h_id in hesap_idleri}
+        for hesap_id, tur, toplam, adet in birincil_satirlar:
+            if hesap_id is None:
+                continue
+            birincil_toplam[(int(hesap_id), tur)] = int(toplam)
+            islem_sayilari[int(hesap_id)] += int(adet)
 
-        # Kredi kartına yapılan borç ödemeleri karsi_hesap_id üzerinden kart borcunu düşürür.
+        # Önceki sürümlerden kalan `kredi_odemesi` satırları `karsi_hesap_id`
+        # üzerinden hedef kredi hesabının bakiyesini artırarak borcu azaltır.
         karsi_odeme_satirlar = self.db.execute(
             select(
                 IslemDB.karsi_hesap_id,
                 func.coalesce(func.sum(IslemDB.tutar_kurus), 0),
+                func.count(IslemDB.id),
             )
             .where(
                 IslemDB.kullanici_id == self.kullanici_id,
@@ -98,84 +99,57 @@ class HesapServisi:
             .group_by(IslemDB.karsi_hesap_id)
         ).all()
 
-        kredi_odenen_toplam: dict[int, int] = {
-            int(karsi_id): int(toplam)
-            for karsi_id, toplam in karsi_odeme_satirlar
-            if karsi_id is not None
-        }
+        gelen_kredi_odemesi: dict[int, int] = {}
+        for karsi_id, toplam, adet in karsi_odeme_satirlar:
+            if karsi_id is None:
+                continue
+            gelen_kredi_odemesi[int(karsi_id)] = int(toplam)
+            islem_sayilari[int(karsi_id)] += int(adet)
 
         sonuc: dict[int, tuple[int, int]] = {}
         for hesap in hesaplar:
-            if hesap.tur == "kredi":
-                gider = birincil_toplam.get((hesap.id, "gider"), 0)
-                faiz = birincil_toplam.get((hesap.id, "kredi_faizi"), 0)
-                odenen = kredi_odenen_toplam.get(hesap.id, 0)
-                borc = max(0, hesap.acilis_kurus + gider + faiz - odenen)
-                sonuc[hesap.id] = (-borc, borc)
-            else:
-                gelir = birincil_toplam.get((hesap.id, "gelir"), 0)
-                gider = birincil_toplam.get((hesap.id, "gider"), 0)
-                kredi_odemesi = birincil_toplam.get((hesap.id, "kredi_odemesi"), 0)
-                guncel = hesap.acilis_kurus + gelir - gider - kredi_odemesi
-                borc = abs(guncel) if guncel < 0 else 0
-                sonuc[hesap.id] = (guncel, borc)
+            gelir = birincil_toplam.get((hesap.id, "gelir"), 0)
+            gider = birincil_toplam.get((hesap.id, "gider"), 0)
+            giden_odeme = birincil_toplam.get((hesap.id, "kredi_odemesi"), 0)
+            gelen_odeme = gelen_kredi_odemesi.get(hesap.id, 0)
+            guncel = (
+                hesap.acilis_kurus + gelir - gider - giden_odeme + gelen_odeme
+            )
+            sonuc[hesap.id] = (guncel, islem_sayilari.get(hesap.id, 0))
 
         return sonuc
 
     def _hesap_ciktisina_cevir(
-        self, hesap: HesapDB, guncel_kurus: int, borc_kurus: int
+        self, hesap: HesapDB, guncel_kurus: int, islem_sayisi: int
     ) -> HesapCikti:
-        eksi_bakiye_mi = hesap.tur in ("nakit", "banka") and guncel_kurus < 0
-        if (
-            hesap.tur == "kredi"
-            and hesap.kredi_limiti_kurus is not None
-            and hesap.kredi_limiti_kurus > 0
-        ):
-            kullanim_yuzdesi: int | None = (
-                borc_kurus * 100
-            ) // hesap.kredi_limiti_kurus
-        else:
-            kullanim_yuzdesi = None
-
         return HesapCikti(
             id=hesap.id,
             ad=hesap.ad,
             tur=hesap.tur,  # type: ignore[arg-type]
             acilis_kurus=hesap.acilis_kurus,
             guncel_bakiye_kurus=guncel_kurus,
-            borc_kurus=borc_kurus,
-            eksi_bakiye_mi=eksi_bakiye_mi,
-            kredi_limiti_kurus=hesap.kredi_limiti_kurus,
-            kredi_kullanim_yuzdesi=kullanim_yuzdesi,
-            arsivlendi_mi=hesap.arsivlendi_mi,
-            arsivlenme_zamani=hesap.arsivlenme_zamani,
-            kalici_silme_zamani=hesap.kalici_silme_zamani,
+            islem_sayisi=islem_sayisi,
             olusturma_zamani=hesap.olusturma_zamani,
         )
 
-    def listele(
-        self,
-        durum: HesapDurumFiltresi = "aktif",
-        simdi: datetime | None = None,
-    ) -> list[HesapCikti]:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
-
-        stmt = select(HesapDB).where(HesapDB.kullanici_id == self.kullanici_id)
-        if durum == "aktif":
-            stmt = stmt.where(HesapDB.arsivlendi_mi.is_(False))
-        elif durum == "arsiv":
-            stmt = stmt.where(HesapDB.arsivlendi_mi.is_(True))
-
-        hesaplar = self.db.execute(stmt.order_by(HesapDB.id)).scalars().all()
-        bakiyeler = self._bakiye_haritasi_hesapla(hesaplar)
+    def listele(self) -> list[HesapCikti]:
+        hesaplar = (
+            self.db.execute(
+                select(HesapDB)
+                .where(HesapDB.kullanici_id == self.kullanici_id)
+                .order_by(HesapDB.id)
+            )
+            .scalars()
+            .all()
+        )
+        harita = self._bakiye_ve_islem_sayisi_haritasi(hesaplar)
         return [
-            self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
+            self._hesap_ciktisina_cevir(hesap, *harita[hesap.id])
             for hesap in hesaplar
         ]
 
-    def ozet_getir(self, simdi: datetime | None = None) -> HesapOzetiCikti:
-        """Nakit/banka varlıkları, eksi bakiye borçları, kredi borcu ve net bakiyeyi döner."""
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
+    def ozet_getir(self) -> HesapOzetiCikti:
+        """Nakit/banka toplamı, kredi hesapları toplamı ve net bakiyeyi döner."""
         hesaplar = (
             self.db.execute(
                 select(HesapDB).where(HesapDB.kullanici_id == self.kullanici_id)
@@ -183,42 +157,28 @@ class HesapServisi:
             .scalars()
             .all()
         )
-        bakiyeler = self._bakiye_haritasi_hesapla(hesaplar)
+        harita = self._bakiye_ve_islem_sayisi_haritasi(hesaplar)
 
         nakit_banka_toplam = 0
-        eksi_bakiye_borc = 0
-        kredi_borcu = 0
-        aktif_sayisi = 0
-        arsivli_sayisi = 0
-
+        kredi_toplam = 0
         for hesap in hesaplar:
-            if hesap.arsivlendi_mi:
-                arsivli_sayisi += 1
-                continue
-            aktif_sayisi += 1
-            guncel_kurus, borc_kurus = bakiyeler[hesap.id]
+            guncel_kurus, _ = harita[hesap.id]
             if hesap.tur == "kredi":
-                kredi_borcu += borc_kurus
+                kredi_toplam += guncel_kurus
             else:
                 nakit_banka_toplam += guncel_kurus
-                eksi_bakiye_borc += borc_kurus
 
         return HesapOzetiCikti(
             nakit_banka_toplam_kurus=nakit_banka_toplam,
-            eksi_bakiye_borc_kurus=eksi_bakiye_borc,
-            kredi_borcu_kurus=kredi_borcu,
-            net_bakiye_kurus=nakit_banka_toplam - kredi_borcu,
-            aktif_hesap_sayisi=aktif_sayisi,
-            arsivli_hesap_sayisi=arsivli_sayisi,
+            kredi_toplam_kurus=kredi_toplam,
+            net_bakiye_kurus=nakit_banka_toplam + kredi_toplam,
+            hesap_sayisi=len(hesaplar),
         )
 
-    def detay_getir(
-        self, hesap_id: int, simdi: datetime | None = None
-    ) -> HesapCikti:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
+    def detay_getir(self, hesap_id: int) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
-        bakiyeler = self._bakiye_haritasi_hesapla([hesap])
-        return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
+        harita = self._bakiye_ve_islem_sayisi_haritasi([hesap])
+        return self._hesap_ciktisina_cevir(hesap, *harita[hesap.id])
 
     def olustur(self, veri: HesapOlusturGirdi) -> HesapCikti:
         hesap = HesapDB(
@@ -226,114 +186,18 @@ class HesapServisi:
             ad=veri.ad,
             tur=veri.tur,
             acilis_kurus=veri.acilis_kurus,
-            kredi_limiti_kurus=veri.kredi_limiti_kurus,
             olusturma_zamani=datetime.now(timezone.utc).isoformat(),
         )
         self.db.add(hesap)
         self.db.commit()
         self.db.refresh(hesap)
-        bakiyeler = self._bakiye_haritasi_hesapla([hesap])
-        return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
-
-    def kredi_borclanma_alt_siniri_dogrula(
-        self,
-        kredi_hesap: HesapDB,
-        *,
-        yeni_acilis_kurus: int | None = None,
-        gider_fark_kurus: int = 0,
-    ) -> None:
-        """Kredi kartı açılış/harcama azalışlarının ödeme ve açık ekstreleri bozmasını engeller."""
-        birincil = self.db.execute(
-            select(
-                IslemDB.tur,
-                func.coalesce(func.sum(IslemDB.tutar_kurus), 0),
-            )
-            .where(
-                IslemDB.kullanici_id == self.kullanici_id,
-                IslemDB.hesap_id == kredi_hesap.id,
-            )
-            .group_by(IslemDB.tur)
-        ).all()
-        toplam_tur = {tur: int(toplam) for tur, toplam in birincil}
-        odenen = (
-            self.db.scalar(
-                select(func.coalesce(func.sum(IslemDB.tutar_kurus), 0)).where(
-                    IslemDB.kullanici_id == self.kullanici_id,
-                    IslemDB.tur == "kredi_odemesi",
-                    IslemDB.karsi_hesap_id == kredi_hesap.id,
-                )
-            )
-            or 0
-        )
-
-        acilis = (
-            yeni_acilis_kurus
-            if yeni_acilis_kurus is not None
-            else kredi_hesap.acilis_kurus
-        )
-        yeni_toplam_borclanma = (
-            acilis
-            + toplam_tur.get("gider", 0)
-            + toplam_tur.get("kredi_faizi", 0)
-            + gider_fark_kurus
-        )
-        if yeni_toplam_borclanma < int(odenen):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Bu değişiklik kredi kartına yapılmış ödemelerle çelişeceği için engellendi",
-            )
-
-        acik_ekstreler = (
-            self.db.execute(
-                select(KrediEkstresiDB).where(
-                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
-                    KrediEkstresiDB.kredi_hesap_id == kredi_hesap.id,
-                    KrediEkstresiDB.faiz_uygulandi_mi.is_(False),
-                )
-            )
-            .scalars()
-            .all()
-        )
-        yeni_kalan_borc = yeni_toplam_borclanma - int(odenen)
-        for ekstre in acik_ekstreler:
-            kalan_ekstre = max(0, ekstre.ekstre_borcu_kurus - ekstre.odenen_kurus)
-            if yeni_kalan_borc < kalan_ekstre:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Bu değişiklik mevcut açık ekstrenin kalan borcunu bozacağı için engellendi",
-                )
+        return self._hesap_ciktisina_cevir(hesap, hesap.acilis_kurus, 0)
 
     def guncelle(self, hesap_id: int, veri: HesapGuncelleGirdi) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
-        if hesap.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş hesap düzenlenemez, önce geri yükleyin",
-            )
-        if hesap.tur == "kredi" and veri.acilis_kurus != hesap.acilis_kurus:
-            devretmis_ekstre = self.db.scalar(
-                select(KrediEkstresiDB.id)
-                .where(
-                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
-                    KrediEkstresiDB.kredi_hesap_id == hesap.id,
-                    KrediEkstresiDB.faiz_uygulandi_mi.is_(True),
-                )
-                .limit(1)
-            )
-            if devretmis_ekstre is not None:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Faiz uygulanarak devretmiş ekstresi bulunan kredi kartının açılış borcu değiştirilemez",
-                )
-            self.kredi_borclanma_alt_siniri_dogrula(
-                hesap, yeni_acilis_kurus=veri.acilis_kurus
-            )
         eski_ad = hesap.ad
         hesap.ad = veri.ad
         hesap.acilis_kurus = veri.acilis_kurus
-        hesap.kredi_limiti_kurus = (
-            veri.kredi_limiti_kurus if hesap.tur == "kredi" else None
-        )
         if eski_ad != veri.ad:
             self.db.execute(
                 update(IslemDB)
@@ -347,82 +211,55 @@ class HesapServisi:
             )
         self.db.commit()
         self.db.refresh(hesap)
-        bakiyeler = self._bakiye_haritasi_hesapla([hesap])
-        return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
+        harita = self._bakiye_ve_islem_sayisi_haritasi([hesap])
+        return self._hesap_ciktisina_cevir(hesap, *harita[hesap.id])
 
-    def arsivle(
-        self, hesap_id: int, simdi: datetime | None = None
-    ) -> HesapCikti:
+    def sil(self, hesap_id: int) -> None:
+        """İşlem geçmişi veya tekrarlayan şablonu bulunmayan hesabı siler.
+
+        Geçmiş aylık raporların ve bakiye toplamlarının bozulmasını önlemek
+        için en az bir işlem veya tekrarlayan şablon bağlıysa 409 döner.
+        """
         hesap = self._hesap_getir(hesap_id)
-        if hesap.arsivlendi_mi:
+
+        bagli_islem = self.db.scalar(
+            select(IslemDB.id)
+            .where(
+                IslemDB.kullanici_id == self.kullanici_id,
+                or_(
+                    IslemDB.hesap_id == hesap.id,
+                    IslemDB.karsi_hesap_id == hesap.id,
+                ),
+            )
+            .limit(1)
+        )
+        if bagli_islem is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Bu hesap zaten arşivlenmiş",
-            )
-        arsiv_zamani, silme_zamani = arsiv_zamanlari_hesapla(simdi)
-        hesap.arsivlendi_mi = True
-        hesap.arsivlenme_zamani = arsiv_zamani
-        hesap.kalici_silme_zamani = silme_zamani
-        self.db.commit()
-        self.db.refresh(hesap)
-        bakiyeler = self._bakiye_haritasi_hesapla([hesap])
-        return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
-
-    def toplu_arsivle(
-        self, veri: TopluArsivleGirdi, simdi: datetime | None = None
-    ) -> TopluArsivleCikti:
-        """Kullanıcının tüm veya belirli türdeki aktif hesaplarını 30 gün arşive alır."""
-        stmt = select(HesapDB).where(
-            HesapDB.kullanici_id == self.kullanici_id,
-            HesapDB.arsivlendi_mi.is_(False),
-        )
-        if veri.tur is not None:
-            stmt = stmt.where(HesapDB.tur == veri.tur)
-
-        hesaplar = self.db.execute(stmt).scalars().all()
-        if not hesaplar:
-            return TopluArsivleCikti(
-                arsivlenen_adet=0,
-                kalici_silme_zamani=None,
-                mesaj="Arşivlenecek aktif hesap bulunamadı",
+                detail="İşlem geçmişi bulunan finans hesabı silinemez; geçmiş raporların tutarlılığı için önce bağlı işlemleri kaldırın",
             )
 
-        arsiv_zamani, silme_zamani = arsiv_zamanlari_hesapla(simdi)
-        for hesap in hesaplar:
-            hesap.arsivlendi_mi = True
-            hesap.arsivlenme_zamani = arsiv_zamani
-            hesap.kalici_silme_zamani = silme_zamani
-        self.db.commit()
-
-        return TopluArsivleCikti(
-            arsivlenen_adet=len(hesaplar),
-            kalici_silme_zamani=silme_zamani,
-            mesaj=f"{len(hesaplar)} hesap 30 günlük arşive taşındı",
+        bagli_tekrarlayan = self.db.scalar(
+            select(TekrarlayanIslemDB.id)
+            .where(
+                TekrarlayanIslemDB.kullanici_id == self.kullanici_id,
+                TekrarlayanIslemDB.hesap_id == hesap.id,
+            )
+            .limit(1)
         )
-
-    def geri_yukle(
-        self, hesap_id: int, simdi: datetime | None = None
-    ) -> HesapCikti:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
-        hesap = self._hesap_getir(hesap_id)
-        if not hesap.arsivlendi_mi:
+        if bagli_tekrarlayan is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Bu hesap zaten aktif durumda",
+                detail="Bu hesaba bağlı tekrarlayan işlem şablonu bulunduğu için silinemez; önce şablonun ödeme kaynağını değiştirin veya şablonu silin",
             )
-        hesap.arsivlendi_mi = False
-        hesap.arsivlenme_zamani = None
-        hesap.kalici_silme_zamani = None
+
+        self.db.delete(hesap)
         self.db.commit()
-        self.db.refresh(hesap)
-        bakiyeler = self._bakiye_haritasi_hesapla([hesap])
-        return self._hesap_ciktisina_cevir(hesap, *bakiyeler[hesap.id])
 
     def gecmis_islemleri_listele(
-        self, hesap_id: int, simdi: datetime | None = None
+        self, hesap_id: int
     ) -> list[HesapIslemGecmisiCikti]:
-        """Aktif veya arşivdeki hesabın geçmiş işlem kayıtlarını salt-okunur döner."""
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
+        """Hesaba ait işlem geçmişini yeniden eskiye döner."""
         hesap = self._hesap_getir(hesap_id)
         satirlar = (
             self.db.execute(
@@ -442,7 +279,7 @@ class HesapServisi:
         )
         sonuc: list[HesapIslemGecmisiCikti] = []
         for s in satirlar:
-            kategori_adi, silindi_mi, _ = kategori_etiketi_coz(
+            kategori_adi, silindi_mi = kategori_etiketi_coz(
                 s.kategori_id, s.kategori, s.kategori_adi_anlik, islem_turu=s.tur
             )
             sonuc.append(

@@ -9,7 +9,6 @@ interface HesapFormuProps {
     ad: string;
     tur: HesapTuru;
     acilisKurus: number;
-    krediLimitiKurus: number | null;
   }) => Promise<void>;
   onIptal: () => void;
 }
@@ -17,7 +16,7 @@ interface HesapFormuProps {
 const TUR_ETIKETI: Record<HesapTuru, string> = {
   nakit: 'Nakit',
   banka: 'Banka',
-  kredi: 'Kredi Kartı',
+  kredi: 'Kredi',
 };
 
 function kurusuFormMetnineCevir(kurus: number): string {
@@ -45,11 +44,6 @@ export function HesapFormu({
   const [acilisTutari, setAcilisTutari] = useState(
     duzenlenen ? kurusuFormMetnineCevir(duzenlenen.acilisKurus) : '0,00',
   );
-  const [krediLimiti, setKrediLimiti] = useState(
-    duzenlenen?.krediLimitiKurus
-      ? kurusuFormMetnineCevir(duzenlenen.krediLimitiKurus)
-      : '',
-  );
   const [yerelHata, setYerelHata] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,11 +51,6 @@ export function HesapFormu({
     setTur(duzenlenen?.tur ?? 'nakit');
     setAcilisTutari(
       duzenlenen ? kurusuFormMetnineCevir(duzenlenen.acilisKurus) : '0,00',
-    );
-    setKrediLimiti(
-      duzenlenen?.krediLimitiKurus
-        ? kurusuFormMetnineCevir(duzenlenen.krediLimitiKurus)
-        : '',
     );
     setYerelHata(null);
   }, [duzenlenen]);
@@ -74,25 +63,15 @@ export function HesapFormu({
     const acilisKurus = sifirVeyaPozitifKurus(acilisTutari);
     if (acilisKurus === null) {
       setYerelHata(
-        'Açılış tutarı geçerli bir Türkçe tutar olmalıdır (ör. 1500,00).',
+        'Açılış bakiyesi geçerli bir Türkçe tutar olmalıdır (ör. 1500,00).',
       );
       return;
-    }
-
-    let krediLimitiKurus: number | null = null;
-    if (tur === 'kredi' && krediLimiti.trim() !== '') {
-      krediLimitiKurus = kurusaCevir(krediLimiti);
-      if (krediLimitiKurus === null) {
-        setYerelHata('Kredi limiti pozitif geçerli bir tutar olmalıdır.');
-        return;
-      }
     }
 
     await onKaydet({
       ad: ad.trim(),
       tur,
       acilisKurus,
-      krediLimitiKurus,
     });
   }
 
@@ -132,14 +111,12 @@ export function HesapFormu({
         >
           <option value="nakit">Nakit</option>
           <option value="banka">Banka</option>
-          <option value="kredi">Kredi Kartı</option>
+          <option value="kredi">Kredi</option>
         </select>
       </label>
 
       <label className="islem-filtre-alan">
-        <span>
-          {tur === 'kredi' ? 'Açılış Borcu (TL)' : 'Açılış Bakiyesi (TL)'}
-        </span>
+        <span>Açılış Bakiyesi (TL)</span>
         <input
           type="text"
           inputMode="decimal"
@@ -151,16 +128,10 @@ export function HesapFormu({
       </label>
 
       {tur === 'kredi' && (
-        <label className="islem-filtre-alan">
-          <span>Kredi Limiti (TL, isteğe bağlı)</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={krediLimiti}
-            onChange={(e) => setKrediLimiti(e.target.value)}
-            placeholder="Ör. 25000,00"
-          />
-        </label>
+        <p className="bilgi form-yardim-notu">
+          Kredi hesabında giderler bakiyeyi düşürür (borcu artırır), gelirler
+          bakiyeyi artırarak borcu azaltır.
+        </p>
       )}
 
       <div className="tekrarlayan-form-eylem">

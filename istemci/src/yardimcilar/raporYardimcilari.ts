@@ -13,7 +13,6 @@ export interface KategoriDagilimKalemi {
   kategoriId: number | null;
   kategoriAdi: string;
   kategoriSilindiMi: boolean;
-  kategoriArsivliMi: boolean;
   tur: IslemTuru;
   toplamKurus: number;
   payYuzdesi: number;
@@ -35,8 +34,6 @@ const DAGILIM_RENKLERI = [
   '#059669',
   '#64748b',
 ];
-
-const KREDI_FAIZI_RENGI = '#b91c1c';
 
 /**
  * `YYYY-AA` ay değerini belirtilen ay sayısı kadar ileri (+) veya geri (-) kaydırır.
@@ -73,39 +70,32 @@ export function butceDurumuHesapla(
 }
 
 /**
- * Aylık rapordan yalnızca gider ve kredi faizi satırlarını alarak dağılım paylarını hesaplar.
+ * Aylık rapordan gider satırlarını alarak kategori dağılım paylarını hesaplar.
  */
 export function kategoriDagiliminiHesapla(
   kategoriler: KategoriAylikToplam[],
 ): KategoriDagilimOzeti {
   const giderSatirlari = kategoriler.filter(
-    (k) =>
-      (k.tur === 'gider' || k.tur === 'kredi_faizi') && k.toplamKurus > 0,
+    (k) => k.tur === 'gider' && k.toplamKurus > 0,
   );
   const toplamGiderKurus = giderSatirlari.reduce(
     (toplam, k) => toplam + k.toplamKurus,
     0,
   );
 
-  let renkIndeksi = 0;
-  const kalemler: KategoriDagilimKalemi[] = giderSatirlari.map((k) => {
+  const kalemler: KategoriDagilimKalemi[] = giderSatirlari.map((k, indeks) => {
     const payYuzdesi =
       toplamGiderKurus > 0
         ? Math.round((k.toplamKurus * 1000) / toplamGiderKurus) / 10
         : 0;
-    const renk =
-      k.tur === 'kredi_faizi'
-        ? KREDI_FAIZI_RENGI
-        : DAGILIM_RENKLERI[renkIndeksi++ % DAGILIM_RENKLERI.length];
     return {
       kategoriId: k.kategoriId,
       kategoriAdi: k.kategoriAdi,
       kategoriSilindiMi: k.kategoriSilindiMi,
-      kategoriArsivliMi: k.kategoriArsivliMi,
       tur: k.tur,
       toplamKurus: k.toplamKurus,
       payYuzdesi,
-      renk,
+      renk: DAGILIM_RENKLERI[indeks % DAGILIM_RENKLERI.length],
     };
   });
 

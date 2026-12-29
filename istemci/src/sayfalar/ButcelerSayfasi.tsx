@@ -40,11 +40,7 @@ function gecerliAyCoz(deger: string | null): string {
 
 function turRozetBilgisi(tur: IslemTuru): { etiket: string; sinif: string } {
   if (tur === 'gelir') return { etiket: 'Gelir', sinif: 'rozet-basari' };
-  if (tur === 'gider') return { etiket: 'Gider', sinif: 'rozet-tehlike' };
-  if (tur === 'kredi_faizi') {
-    return { etiket: 'Kredi Faizi', sinif: 'rozet-uyari' };
-  }
-  return { etiket: 'Kredi Ödemesi', sinif: 'rozet-bilgi' };
+  return { etiket: 'Gider', sinif: 'rozet-tehlike' };
 }
 
 interface DuzenlenenButce {
@@ -103,7 +99,7 @@ export function ButcelerSayfasi() {
       try {
         const [butceListesi, kategoriListesi, raporVeri] = await Promise.all([
           butceleriGetir(hedefAy, token, signal),
-          kategorileriGetir(token, 'aktif', 'gider', signal),
+          kategorileriGetir(token, 'gider', signal),
           aylikKategoriRaporuGetir(hedefAy, token, signal),
         ]);
         if (istekNoRef.current !== mevcutIstek || signal?.aborted) return;
@@ -349,11 +345,6 @@ export function ButcelerSayfasi() {
                     <div className="butce-satir-ust">
                       <div className="butce-satir-baslik-grup">
                         <strong>{b.kategoriAdi}</strong>
-                        {b.kategoriArsivliMi && (
-                          <span className="rozet rozet-uyari">
-                            Arşivli (Salt-okunur)
-                          </span>
-                        )}
                       </div>
                       <span
                         className={`butce-kalan-metin ${
@@ -371,54 +362,52 @@ export function ButcelerSayfasi() {
                       sinir={b.sinirKurus}
                     />
 
-                    {!b.kategoriArsivliMi && (
-                      <div className="butce-satir-eylemler">
-                        {onayAcik ? (
-                          <div className="islem-satir-onay" role="group" aria-label="Silme onayı">
-                            <span>Silinsin mi?</span>
-                            <button
-                              type="button"
-                              className="dugme-tehlike dugme-kucuk"
-                              disabled={siliniyorId !== null}
-                              onClick={() => void silIslem(b.id)}
-                            >
-                              {siliniyor ? 'Siliniyor…' : 'Evet, Sil'}
-                            </button>
-                            <button
-                              type="button"
-                              className="dugme-ikincil dugme-kucuk"
-                              disabled={siliniyorId !== null}
-                              onClick={() => setOnaylananSilmeId(null)}
-                            >
-                              Vazgeç
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="eylem-grubu">
-                            <button
-                              type="button"
-                              className="dugme-ikincil dugme-kucuk"
-                              disabled={siliniyorId !== null}
-                              onClick={() => duzenlemeBaslat(b)}
-                            >
-                              Düzenle
-                            </button>
-                            <button
-                              type="button"
-                              className="dugme-tehlike dugme-kucuk"
-                              disabled={siliniyorId !== null}
-                              onClick={() => {
-                                setIslemHata(null);
-                                setBilgi(null);
-                                setOnaylananSilmeId(b.id);
-                              }}
-                            >
-                              Sil
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    <div className="butce-satir-eylemler">
+                      {onayAcik ? (
+                        <div className="islem-satir-onay" role="group" aria-label="Silme onayı">
+                          <span>Silinsin mi?</span>
+                          <button
+                            type="button"
+                            className="dugme-tehlike dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => void silIslem(b.id)}
+                          >
+                            {siliniyor ? 'Siliniyor…' : 'Evet, Sil'}
+                          </button>
+                          <button
+                            type="button"
+                            className="dugme-ikincil dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => setOnaylananSilmeId(null)}
+                          >
+                            Vazgeç
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="eylem-grubu">
+                          <button
+                            type="button"
+                            className="dugme-ikincil dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => duzenlemeBaslat(b)}
+                          >
+                            Düzenle
+                          </button>
+                          <button
+                            type="button"
+                            className="dugme-tehlike dugme-kucuk"
+                            disabled={siliniyorId !== null}
+                            onClick={() => {
+                              setIslemHata(null);
+                              setBilgi(null);
+                              setOnaylananSilmeId(b.id);
+                            }}
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -532,8 +521,8 @@ export function ButcelerSayfasi() {
                 {rapor.ay} Dönemi Kategori Toplamları
               </h2>
               <p className="bilgi" style={{ margin: '0.25rem 0 0' }}>
-                Aylık gelir, gider ve kredi faizi toplamları tek SQL toplama
-                sorgusuyla hesaplanır.
+                Aylık gelir ve gider toplamları tek SQL toplama sorgusuyla
+                hesaplanır.
               </p>
             </div>
           </div>

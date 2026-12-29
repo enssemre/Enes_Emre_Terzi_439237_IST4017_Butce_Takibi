@@ -32,10 +32,7 @@ def _profil_ciktisi_olustur(db: Session, kullanici: KullaniciDB) -> ProfilCikti:
         db.scalar(
             select(func.count())
             .select_from(HesapDB)
-            .where(
-                HesapDB.kullanici_id == kullanici.id,
-                HesapDB.arsivlendi_mi.is_(False),
-            )
+            .where(HesapDB.kullanici_id == kullanici.id)
         )
         or 0
     )
@@ -121,7 +118,6 @@ def ilk_hesap_olustur(
         ad=veri.ad,
         tur=veri.tur,
         acilis_kurus=veri.acilis_kurus,
-        kredi_limiti_kurus=veri.kredi_limiti_kurus,
         olusturma_zamani=_simdi_iso(),
     )
     db.add(hesap)
@@ -138,9 +134,8 @@ def profil_sil(
     """Kullanıcı profilini ve bağlı tüm kişisel verileri kalıcı olarak siler.
 
     Uygulama yorumu notu: PDF E1'deki “hesap silinince tüm verinin silinmesi”
-    maddesi kesin PDF yorumu olarak değil, raporda açıklanacak bir uygulama
+    maddesi kesin PDF yorumu olarak değil, raporda açıklanan bir uygulama
     yorumu olarak kullanıcı profilinin kalıcı silinmesi biçiminde uygulanır.
-    Finans hesabı veya kategori silmedeki 30 günlük arşiv politikasından ayrıdır.
     """
     if kullanici.rol == "yonetici":
         raise HTTPException(

@@ -1,8 +1,8 @@
 # IST4017 Proje 5 — Kişisel Bütçe Takibi
 
-Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve kredi kartı borç/ekstre yönetimi uygulamasıdır.
+Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 Güz) kapsamında geliştirilen kişisel bütçe takibi, gider analizi ve finans hesabı yönetimi uygulamasıdır.
 
-> **Mevcut Durum (Teslim Kapanışı — Aşama 9 + Arayüz Düzenlemeleri):** Çekirdek özellikler, **E1–E5** ek puan kapsamı, Docker Compose (`nginx` + kalıcı SQLite hacmi), GitHub Actions CI iş akışı ve tüm web arayüzü düzenlemeleri tamamlanmıştır. Aşama 9 commit'i (`2f1971d`) üzerinde GitHub Actions #1 (pytest, istemci test/build, canlı Docker smoke ve kalıcılık testleri) yeşil sonuç vermiştir. Yeni arayüz düzenlemelerini içeren kapanış commit'i için GitHub Actions doğrulaması push sonrasında yapılacaktır. **Kalan teslim adımları:** numaralı ekran görüntüleri (Şekil 1–8), ekran görüntülü nihai PDF, 3–5 dakikalık sesli demo kaydı, öğrenci YZ kullanım beyanı onayı ve Teams ekip/tarih bilgisidir.
+> **Mevcut Durum (Sadeleştirme Dalı — `feature/sadelestirme-pdf-uyumu`):** Proje, resmi ders PDF'sine daha yakın, sade ve savunulabilir bir kapsam için sadeleştirilmiş ve E5 otomatik tekrarlayan işlem arka plan görevi eklenmiştir. Kredi kartı ekstre/ödeme/faiz/limit sistemi ve 30 günlük arşiv/temizlik görevi kaldırılmış; `nakit`, `banka`, `kredi` hesap türleri (ortak bakiye formülüyle), tüm **Z1–Z8**, **O1–O10** ve **E1–E5** (onaylı + otomatik tekrarlayan işlemler dâhil) gereksinimleri korunmuştur. Yerel doğrulama: **71/71** `pytest`, **18/18** istemci testi, `tsc --noEmit` ve `npm run build` yeşil. **Aşama 9 (`2f1971d`)** üzerinde önceki GitHub Actions koşusu yeşildi; bu dal push edilmediği için yeni CI koşusu henüz çalışmamıştır. 12 güncel ekran görüntüsü ve 4–8 sayfalık aday PDF (`outputs/IST4017_Proje5_Teslim_Raporu_Aday.pdf`) hazırlanmıştır. **Kalan teslim adımları:** 3–5 dakikalık sesli demo kaydı, öğrenci YZ kullanım beyanı onayı, Teams ekip/tarih bilgisi ve commit/merge/push onayıdır.
 
 ## Teknoloji Yığını ve Araç Sürümleri
 
@@ -31,9 +31,9 @@ Karadeniz Teknik Üniversitesi **IST4017 Web Programlama** dersi (2026–2027 G�
 │   ├── .env.example
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
-│   ├── app/                   # ayarlar, ara_katmanlar, arka_plan, guvenlik, hiz_siniri, orm_modeller,
+│   ├── app/                   # ayarlar, ara_katmanlar, guvenlik, hiz_siniri, orm_modeller,
 │   │                          # modeller, rotalar/, servisler/, sema_gecisi, tohum, veritabani, main
-│   └── tests/                 # pytest test paketleri (79 test)
+│   ├── tests/                 # pytest test paketleri (71 test)
 ├── istemci/
 │   ├── Dockerfile
 │   ├── .dockerignore
@@ -105,7 +105,7 @@ pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-`.env` içindeki `SECRET_KEY` değerini yukarıdaki `secrets.token_urlsafe(48)` komutuyla ürettiğiniz güçlü bir metinle güncelleyin. Ardından tohum verisini yükleyip sunucuyu başlatın:
+`.env` içindeki `SECRET_KEY` değerini `secrets.token_urlsafe(48)` komutuyla ürettiğiniz güçlü bir metinle güncelleyin. Ardından tohum verisini yükleyip sunucuyu başlatın:
 
 ```powershell
 python -m app.tohum
@@ -139,13 +139,13 @@ npm run dev
 | `GOVDE_BOYUTU_LIMITI_BAYT` | `1000000` | Genel API istek gövdesi sınırı (`1 MB`; `/csv/onizle` `2 MB` sınırlı okur). |
 | `HIZ_SINIRI_MAX_DENEME` | `5` | `/auth/token` hız sınırı penceresindeki en fazla hatalı deneme. |
 | `HIZ_SINIRI_PENCERE_SANIYE` | `60` | Hız sınırı kayan pencere süresi (saniye). |
-| `ARSIV_TEMIZLIK_ARALIK_SANIYE` | `300` | Süresi dolan 30 günlük kişisel arşivlerin arka plan temizlik aralığı. |
+| `TEKRARLAYAN_KONTROL_ARALIK_SANIYE` | `60` | E5 otomatik tekrarlayan işlem arka plan kontrol aralığı (saniye). |
 | `FORWARDED_ALLOW_IPS` | `172.30.0.10` | Uvicorn `--proxy-headers` için güvenilir ters vekil IP'si (Docker Compose sabit Nginx IP'si). **Asla `*` kullanmayın.** |
 | `VITE_API_URL` | Yerel: `http://127.0.0.1:8000` · Docker: `/api` | Ön yüz derleme zamanı API taban adresi. |
 
 ## Demo Hesapları ve Tohum Verisi (`python -m app.tohum`)
 
-Tohum betiği idempotenttir; her rolden örnek kullanıcı, 10 varsayılan kategori (`Kredi Faizi` dahil), hesaplar, örnek işlemler, bütçe ve tekrarlayan kira şablonu oluşturur:
+Tohum betiği idempotenttir; her rolden örnek kullanıcı, **9 varsayılan kategori**, 4 hesap, 4 örnek işlem, 1 aylık bütçe ve 1 tekrarlayan kira şablonu oluşturur:
 
 | Kullanıcı Adı | Rol | Şifre | Açıklama |
 | :--- | :--- | :--- | :--- |
@@ -153,36 +153,42 @@ Tohum betiği idempotenttir; her rolden örnek kullanıcı, 10 varsayılan kateg
 | `ayse` | `kullanici` | `ayse1234` | `Cuzdan` (nakit), `Vadesiz Banka` (banka), `Bonus Kart` (kredi), örnek maaş/market/fatura işlemleri, `Market` bütçesi ve `Aylik ev kirasi` tekrarlayan şablonu. |
 | `mehmet` | `kullanici` | `mehmet12` | İkinci standart kullanıcı (`Nakit` hesabı ve ulaşım gideri) — sahiplik ve IDOR (`404`) testleri için. |
 
+## Ortak Bakiye Formülü ve Silme Kuralları
+
+- Tüm hesap türlerinde (`nakit`, `banka`, `kredi`) aynı temel formül kullanılır: `guncel_bakiye = acilis_kurus + gelir - gider`.
+- Kredi hesaplarında `gider` bakiyeyi düşürerek borcu artırır; `gelir` (geri ödeme/iade girişi) ortak formül kapsamında bakiyeyi artırarak borcu azaltır — bu işlem banka üzerinden gerçek kredi kartı ödemesi değildir.
+- Önceki sürümlerden kalan `kredi_odemesi` satırları salt-okunur geçmiş olarak korunur ve gider raporunda ikinci kez sayılmaz; `kredi_faizi` kayıtları şema geçişinde tutar, tarih ve hesap etkisi korunarak `tur='gider'` (`"Kredi Faizi"`) kaydına dönüştürülür.
+- İşlem geçmişi veya tekrarlayan işlem şablonu bağlı finans hesabı (`409`) ile işlem/bütçe/tekrarlayan şablonda kullanılmış varsayılan kategori (`409`) silinemez. Kişisel kategori silindiğinde bütçeleri ve tekrarlayan şablonları silinirken tamamlanmış işlemler `kategori_id=None` ve `Silinmiş kategori: [kategori adı]` anlık adıyla korunur.
+
 ## Ek Puan Özellikleri (E1–E5) Deneme Rehberi
 
 ### E1 — Güvenlik Sertleştirme ve Kullanıcı Profili Silme
 1. **Hız sınırı (`429`):** `/auth/token` ucuna aynı kullanıcı adı/IP ile ardışık 5 yanlış şifre gönderin. 6. denemede `429 Too Many Requests` ve `Retry-After` başlığı döner.
-2. **Güvenlik başlıkları ve JSON günlükleme:** `GET /` (ve `GET /api/`) ile hatalı (`401`/`404`) yanıtların başlıklarında `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` ve `Permissions-Policy` değerlerini kontrol edin. Sunucu konsolunda `butce.erisim` JSON satırlarının parola, token veya sorgu parametresi içermediğini gözlemleyin.
-3. **IDOR ve rol sınırları:** Kimliksiz istek (`401`), `yonetici` token'ı ile `/hesaplar` veya `/islemler` (`403`), `ayse` token'ı ile `mehmet`'e ait bir kayda erişim (`404`) doğrulayın.
-4. **Profil silme *(uygulama yorumu)*:** Yeni bir deneme kullanıcısı kaydedip Profil ekranından veya `DELETE /profil` ile profili silin. Kullanıcıya bağlı tüm kişisel veriler anında kalıcı silinir ve eski token `401` döner; diğer kullanıcıların verileri ve varsayılan kategoriler korunur. *(Bu akış, PDF E1'deki “hesap silinince tüm verinin silinmesi” maddesinin kesin PDF yorumu değil, teslim raporunda açıklanan uygulama yorumudur ve finans hesabı/kategori silmedeki 30 günlük arşivden ayrıdır.)*
+2. **Güvenlik başlıkları ve JSON günlükleme:** `GET /` ile hatalı (`401`/`404`) yanıtlarda `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` ve `Permissions-Policy` başlıklarını kontrol edin.
+3. **IDOR ve rol sınırları:** Kimliksiz istek (`401`), `yonetici` token'ı ile `/hesaplar` veya `/islemler` (`403`), `ayse` token'ı ile `mehmet`'e ait kayda erişim (`404`) doğrulayın.
+4. **Profil silme *(uygulama yorumu)*:** Yeni bir deneme kullanıcısı kaydedip Profil ekranından veya `DELETE /profil` ile profili silin. Kullanıcıya bağlı tüm kişisel veriler anında kalıcı silinir ve eski token `401` döner; diğer kullanıcıların verileri ve varsayılan kategoriler korunur.
 5. Ayrıntılı tehdit modeli: [outputs/IST4017_Proje5_Tehdit_Modeli.md](outputs/IST4017_Proje5_Tehdit_Modeli.md).
 
 ### E2 — Docker Compose ve GitHub Actions CI
-1. Yukarıdaki **Seçenek A** adımlarıyla `docker compose up --build -d` çalıştırın; `http://localhost:8080/islemler` adresinde `F5` yenileme yapın.
+1. **Seçenek A** adımlarıyla `docker compose up --build -d` çalıştırın; `http://localhost:8080/islemler` adresinde `F5` yenileme yapın.
 2. `docker compose exec sunucu python -m app.tohum` ile veriyi yükleyin; `ayse` ile giriş yapıp yeni bir hesap ekleyin.
-3. `docker compose up -d --force-recreate --no-deps sunucu` ile sunucu konteyneri hacim silinmeden yeniden oluşturulduğunda eklenen hesabın kalıcı SQLite hacminde (`butce_verisi`) korunduğunu doğrulayın.
-4. **Ters vekil IP güvenliği:** `docker-compose.yml` içindeki özel `butce_agi` (`172.30.0.0/24`) ağında Nginx sabit `172.30.0.10` IP'siyle çalışır; istemciden gelen sahte `X-Forwarded-For` / `Forwarded` başlıklarını `$remote_addr` ile ezer (`$proxy_add_x_forwarded_for` kullanılmaz). Uvicorn `--proxy-headers` yalnızca `FORWARDED_ALLOW_IPS=172.30.0.10` adresine güvenir (asla `*` kullanılmaz); böylece farklı kullanıcılar hız sınırında tek IP olarak görülmez ve sahte başlıklarla limit aşılamaz. Ek bir ön yük dengeleyici/CDN kullanılırsa yalnızca o vekilin IP/CIDR aralığı Nginx'te `set_real_ip_from` ile tanımlanmalıdır.
-5. GitHub'a push veya pull request açıldığında `.github/workflows/ci.yml` sırasıyla `pytest -v`, 5 istemci birim testi, `tsc --noEmit`, `npm run build` (varsayılan + `VITE_API_URL=/api`), vekil IP ezme doğrulaması ve hacmi silmeden konteyner yeniden oluşturma (`--force-recreate`) kalıcılık testini çalıştırır.
+3. `docker compose up -d --force-recreate --no-deps sunucu` sonrasında eklenen hesabın kalıcı SQLite hacminde (`butce_verisi`) korunduğunu doğrulayın.
+4. **Ters vekil IP güvenliği:** Nginx sabit `172.30.0.10` IP'siyle çalışır ve `X-Forwarded-For` / `Forwarded` başlıklarını `$remote_addr` ile ezer; Uvicorn yalnızca `FORWARDED_ALLOW_IPS=172.30.0.10` adresine güvenir.
 
 ### E3 — SQL Toplamaları ve Bütçe Tekillik Kısıtı
-1. `ayse` ile giriş yapıp **Bütçeler** ekranında (veya `POST /butceler` ile) aynı ay ve aynı gider kategorisi için ikinci kez bütçe eklemeyi deneyin; DB `UniqueConstraint` `(kullanici_id, kategori_id, ay)` nedeniyle `409 Conflict` döner.
-2. **Genel Bakış** veya `GET /raporlar/aylik-kategoriler?ay=YYYY-AA` ucunu çağırın; aylık kategori toplamları SQLAlchemy `func.sum` + `group_by` ile tek SQL sorgusunda hesaplanır.
+1. **Bütçeler** ekranında (veya `POST /butceler` ile) aynı ay ve aynı gider kategorisi için ikinci kez bütçe eklemeyi deneyin; DB `UniqueConstraint` `(kullanici_id, kategori_id, ay)` nedeniyle `409 Conflict` döner.
+2. **Genel Bakış** veya `GET /raporlar/aylik-kategoriler?ay=YYYY-AA` ucunda aylık kategori toplamları SQLAlchemy `func.sum` + `group_by` ile tek SQL sorgusunda hesaplanır.
 
 ### E4 — CSV Dışa ve İçe Aktarma
-1. **İşlemler / CSV** bölümünden (veya `GET /csv/disa-aktar`) mevcut kullanıcının işlemlerini `text/csv` olarak indirin; formül enjeksiyonuna karşı `=`, `+`, `-`, `@` ile başlayan hücreler kaçırılır.
-2. Örnek bir banka veya kredi kartı CSV dosyası yükleyip sütunları eşleştirin (`POST /csv/onizle`, en fazla `2 MB` ve `1000` satır; istemcide bellek öncesi `2 MB` ön kontrolü ve Nginx sınırı `3m` bulunur). Türkçe etiketler (`Nakit`, `Banka`, `Kredi Kartı`, `Gelir`, `Gider`) kullanılır.
-3. Önizlemede satırların `aktarilabilir`, `supheli_tekrar` veya `hatali` olarak sınıflandırıldığını ve kredi kartında tür sütunu yoksa pozitif tutarların gider yorumlandığını kontrol edin.
-4. Şüpheli tekrarlar ve hatalı satırlar seçilemez (sunucu da reddeder). Geçerli satırları seçip onayladığınızda (`POST /csv/ice-aktar`) tümü tek transaction içinde atomik kaydedilir.
+1. **İşlemler / CSV** bölümünden (veya `GET /csv/disa-aktar`) kullanıcının işlemlerini `text/csv` olarak indirin; formül enjeksiyonuna karşı `=`, `+`, `-`, `@` ile başlayan hücreler kaçırılır.
+2. CSV dosyası yükleyip sütunları eşleştirin (`POST /csv/onizle`, en fazla `2 MB` ve `1000` satır). Tüm hesap türlerinde tür sütunu yoksa negatif tutar gider, pozitif tutar gelir yorumlanır; açık `Tur` sütununda iade satırları hatalı işaretlenir.
+3. Şüpheli tekrarlar ve hatalı satırlar seçilemez (sunucu da reddeder). Seçilen geçerli satırlar tek `BEGIN IMMEDIATE` transaction'ında atomik kaydedilir.
 
-### E5 — Aylık Tekrarlayan İşlemler
-1. `ayse` ile **Tekrarlayan İşlemler** ekranına gidin; tohumdan gelen `Aylik ev kirasi` şablonu vadesi gelmiş bildirim olarak görünür.
-2. İlgili dönem için **Onayla** (`POST /tekrarlayan-islemler/{id}/onayla`) veya finansal işlem üretmeden **Bu Dönemi Atla** (`POST /tekrarlayan-islemler/{id}/atla`) işlemini deneyin.
-3. Aynı dönem isteğini ikinci kez gönderdiğinizde DB tekillik kısıtı nedeniyle `409` döner; sonraki dönem yanlışlıkla işlenmez. Ödeme kaynağını değiştirdiğinizde geçmiş işlemler etkilenmez.
+### E5 — Aylık Tekrarlayan İşlemler (Onaylı ve Otomatik Mod)
+1. `ayse` ile **Tekrarlayan İşlemler** ekranına gidin; tohumdan gelen `Aylik ev kirasi` şablonu **Onaylı** modda vadesi gelmiş bildirim olarak görünür.
+2. Nakit, banka ve kredi hesaplarında gelir/gider şablonları desteklenir. Şablon oluştururken veya düzenlerken **"Vadesi geldiğinde işlemi otomatik oluştur"** kutusunu seçerek **Otomatik** mod açılabilir (uyarı metni geçmiş vadelerin de işlenebileceğini bildirir).
+3. **Arka plan görevi (`app/tekrarlayan_gorev.py`):** Uygulama açılışında gecikmiş dönemleri bir kez kontrol eder ve çalışırken `TEKRARLAYAN_KONTROL_ARALIK_SANIYE` (varsayılan `60 sn`) aralıkla yalnızca **aktif + otomatik** şablonları işler (`durum='otomatik'`, tek turda en fazla `24` dönem, şablon bazlı hata izolasyonu).
+4. **Onaylı** şablonlarda **Onayla** (`POST /tekrarlayan-islemler/{id}/onayla`) veya finansal işlem üretmeden **Bu Dönemi Atla** (`POST /tekrarlayan-islemler/{id}/atla`) akışı aynen korunur. Aynı dönem isteği ikinci kez gönderildiğinde veya otomatik işlenmiş dönem manuel onaylanmak istendiğinde DB tekillik kısıtı nedeniyle `409` döner.
 
 ## API Uç Nokta Özeti
 
@@ -190,15 +196,14 @@ Tohum betiği idempotenttir; her rolden örnek kullanıcı, 10 varsayılan kateg
 | :--- | :--- | :--- |
 | Sistem & Kimlik | `GET /`, `POST /auth/kayit`, `POST /auth/token` | Kimliksiz erişim; `/auth/token` hız sınırlı (`429`) |
 | Profil | `GET/PATCH/DELETE /profil`, `PATCH /profil/sifre`, `POST /profil/ilk-hesap` | Giriş gerekli; `DELETE /profil` (E1 yorumu, `yonetici` için `403`) |
-| Hesaplar | `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `POST /hesaplar/toplu-arsivle`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `POST /hesaplar/{hesap_id}/geri-yukle`, `GET /hesaplar/{hesap_id}/islemler` | Sadece `kullanici` (sahiplik: `404`; 30 gün arşiv) |
-| Kredi Ekstreleri | `GET/POST /kredi-ekstreleri`, `GET/PUT /kredi-ekstreleri/{ekstre_id}`, `POST /kredi-ekstreleri/{ekstre_id}/odeme`, `POST /kredi-ekstreleri/{ekstre_id}/faiz-uygula` | Sadece `kullanici` (çift sayım yok, devir faizi `"Kredi Faizi"`) |
-| Kategoriler | `GET/POST /kategoriler`, `PUT/DELETE /kategoriler/{kategori_id}`, `POST /kategoriler/{kategori_id}/geri-yukle`, `GET /kategoriler/{kategori_id}/bagli-kayitlar` | Sadece `kullanici` (30 gün arşiv, işlem geçmişi korunur) |
+| Hesaplar | `GET/POST /hesaplar`, `GET /hesaplar/ozet`, `GET/PUT/DELETE /hesaplar/{hesap_id}`, `GET /hesaplar/{hesap_id}/islemler` | Sadece `kullanici` (sahiplik: `404`; işlemli/şablonlu hesapta `DELETE` → `409`) |
+| Kategoriler | `GET/POST /kategoriler`, `PUT/DELETE /kategoriler/{kategori_id}` | Sadece `kullanici` (kişisel silmede tamamlanmış işlemler korunur) |
 | Bütçeler | `GET/POST /butceler`, `PUT/DELETE /butceler/{butce_id}` | Sadece `kullanici` (gider odaklı, bileşik tekillik `409`) |
 | İşlemler | `GET/POST /islemler`, `GET/PUT/DELETE /islemler/{islem_id}` | Sadece `kullanici` (filtre, sayfalama `X-Toplam-Kayit`, kuruş `int`) |
 | Raporlar | `GET /raporlar/aylik-kategoriler`, `GET /raporlar/genel-bakis` | Sadece `kullanici` (E3 tek SQL toplama) |
 | CSV (E4) | `GET /csv/disa-aktar`, `POST /csv/onizle`, `POST /csv/ice-aktar` | Sadece `kullanici` (`text/csv`, `2 MB`, atomik kayıt) |
 | Tekrarlayan (E5) | `GET/POST /tekrarlayan-islemler`, `GET /tekrarlayan-islemler/vadesi-gelenler`, `PUT/DELETE /tekrarlayan-islemler/{sablon_id}`, `PATCH /tekrarlayan-islemler/{sablon_id}/durum`, `POST /tekrarlayan-islemler/{sablon_id}/onayla`, `POST /tekrarlayan-islemler/{sablon_id}/atla` | Sadece `kullanici` (dönem tekilliği `409`) |
-| Yönetim | `GET/POST /yonetim/kategoriler`, `PUT/DELETE /yonetim/kategoriler/{kategori_id}`, `POST /yonetim/kategoriler/{kategori_id}/geri-yukle`, `GET /yonetim/ozet` | Sadece `yonetici` (kişisel veri erişimi yasaktır; `DELETE` arşivler) |
+| Yönetim | `GET/POST /yonetim/kategoriler`, `PUT/DELETE /yonetim/kategoriler/{kategori_id}`, `GET /yonetim/ozet` | Sadece `yonetici` (kullanılmış varsayılan kategoride `DELETE` → `409`; anonim özet) |
 
 ## Test ve Doğrulama Komutları
 
@@ -215,6 +220,5 @@ npm run build
 ## Bilinen Eksikler ve Teslim Öncesi Kalan İşler
 
 - Yerel geliştirme makinesinde Docker kurulu olmadığı için `docker compose up --build -d` canlı doğrulaması bu ortamda çalıştırılamamıştır.
-- Aşama 9 commit'i (`2f1971d`) için GitHub Actions iş akışı (`.github/workflows/ci.yml`) ve canlı Docker Compose smoke/kalıcılık testleri yeşil sonuç vermiştir. Arayüz düzenlemelerini içeren yeni kapanış commit'i için GitHub Actions koşusu push sonrasında ayrıca doğrulanmalıdır.
-- Teslim raporu taslağı ([outputs/IST4017_Proje5_Teslim_Raporu.md](outputs/IST4017_Proje5_Teslim_Raporu.md)) ve demo senaryosu ([outputs/IST4017_Proje5_Demo_Senaryosu.md](outputs/IST4017_Proje5_Demo_Senaryosu.md)) hazırdır; **numaralı ekran görüntüleri (Şekil 1–8)**, ekran görüntülü **nihai PDF dışa aktarımı**, **3–5 dakikalık sesli demo video kaydı** ve öğrenci YZ kullanım beyanı onayı henüz tamamlanmamıştır.
-- Ekip büyüklüğü ve kesin teslim tarihi Teams duyurusuna göre güncellenecektir.
+- Sadeleştirme dalı (`feature/sadelestirme-pdf-uyumu`) henüz push edilmediği için yeni GitHub Actions CI koşusu çalışmamıştır.
+- Güncel 12 ekran görüntüsü (`outputs/ekran_goruntuleri/`, Şekil 6 = `/profil`) ve 4–8 sayfalık aday teslim PDF'si (`outputs/IST4017_Proje5_Teslim_Raporu_Aday.pdf`) oluşturulmuştur; 3–5 dakikalık sesli demo kaydı, öğrenci YZ kullanım beyanı onayı, Teams ekip/tarih bilgisinin girilmesi ve commit/merge/push onayı beklenmektedir.

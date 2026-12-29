@@ -30,7 +30,6 @@ export function KayitSayfasi() {
   const [hesapAdi, setHesapAdi] = useState('');
   const [hesapTuru, setHesapTuru] = useState<HesapTuru>('nakit');
   const [acilisTutari, setAcilisTutari] = useState('0,00');
-  const [krediLimiti, setKrediLimiti] = useState('');
 
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -59,15 +58,6 @@ export function KayitSayfasi() {
       return;
     }
 
-    let krediLimitiKurus: number | null = null;
-    if (hesapTuru === 'kredi' && krediLimiti.trim() !== '') {
-      krediLimitiKurus = kurusaCevir(krediLimiti);
-      if (krediLimitiKurus === null) {
-        setHata('Kredi limiti pozitif geçerli bir tutar olmalıdır (ör. 15000,00).');
-        return;
-      }
-    }
-
     setGonderiliyor(true);
     try {
       await kayitOl({
@@ -79,7 +69,6 @@ export function KayitSayfasi() {
           ad: hesapAdi.trim(),
           tur: hesapTuru,
           acilisKurus,
-          krediLimitiKurus,
         },
       });
       yonlendir('/');
@@ -172,15 +161,11 @@ export function KayitSayfasi() {
             >
               <option value="nakit">Nakit</option>
               <option value="banka">Banka</option>
-              <option value="kredi">Kredi Kartı</option>
+              <option value="kredi">Kredi</option>
             </select>
           </label>
           <label className="form-alani">
-            <span>
-              {hesapTuru === 'kredi'
-                ? 'Açılış Ekstre Borcu (TL, ör. 0,00)'
-                : 'Açılış Bakiyesi (TL, ör. 1500,00)'}
-            </span>
+            <span>Açılış Bakiyesi (TL, ör. 1500,00)</span>
             <input
               type="text"
               value={acilisTutari}
@@ -189,15 +174,10 @@ export function KayitSayfasi() {
             />
           </label>
           {hesapTuru === 'kredi' && (
-            <label className="form-alani">
-              <span>Kredi Limiti (TL, isteğe bağlı)</span>
-              <input
-                type="text"
-                value={krediLimiti}
-                onChange={(e) => setKrediLimiti(e.target.value)}
-                placeholder="Ör. 20000,00"
-              />
-            </label>
+            <p className="bilgi form-yardim-notu">
+              Kredi hesabında giderler bakiyeyi düşürür (borcu artırır),
+              gelirler bakiyeyi artırarak borcu azaltır.
+            </p>
           )}
         </fieldset>
 

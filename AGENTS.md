@@ -26,11 +26,11 @@ Bu belge, Antigravity çalışma alanındaki geliştirme, mimari, güvenlik ve t
 - **İki rol ve yönetici gizliliği**: `kullanici` kendi verisini yönetir; `yonetici` yalnızca varsayılan kategorileri yönetir ve kişisel ayrıntı içermeyen anonim özetleri görür. Yöneticinin kişisel hesap/işlem/bakiye görmesi sunucu katmanında yasaktır.
 - **Sahiplik denetimi**: Başkasının finansal kaydına her istek (okuma dâhil) `404` döner; kimliksiz istek `401`, rol yetkisizliği `403` üretir.
 - **Oturumun sayfa yenilemede korunması (Aşama 2)**: Giriş sonrasında sayfa yenilendiğinde oturum bilgisi korunur; Aşama 2 kapsamında uygulanır ve test edilir.
-- **Kredi kartı ve faiz**: Kredi kartı harcamaları kategoriye bağlı gider olup borcu artırır; kredi ödemesi gider raporunda ikinci kez sayılmaz. Uygulanan dönem faizi aylık gider raporunda ayrı `"Kredi Faizi"` kalemi olarak yer alır ve toplam gidere yalnızca bir kez eklenir (kredi borcu görünümünde de ayrıca gösterilebilir).
-- **30 gün arşiv vs E1 kullanıcı profili silme (uygulama yorumu)**:
-  - Finans hesabı veya kişisel kategori silindiğinde 30 gün arşivlenir (geri yüklenebilir, yeni işlem kapalı, geçmiş görünür), süre bitince ilişkili kayıtlarla kalıcı silinir.
+- **Kredi hesabı ve ortak bakiye formülü**: `nakit`, `banka` ve `kredi` hesaplarında ortak bakiye formülü (`acilis_kurus + gelir - gider`) kullanılır; ekstre, kredi limiti, faiz devri ve 30 günlük arşiv sistemi sadeleştirme kapsamında kaldırılmıştır. Kredi hesaplarında hem `gider` (bakiyeyi düşürür/borcu artırır) hem `gelir` (bakiyeyi artırır/borcu azaltır) desteklenir. Eski veritabanlarından kalan `kredi_odemesi` satırları salt-okunur geçmiş olarak korunur ve gider raporunda ikinci kez sayılmaz; eski `kredi_faizi` kayıtları geçişte `gider` (`"Kredi Faizi"`) olarak korunur.
+- **Silme korumaları ve E1 kullanıcı profili silme (uygulama yorumu)**:
+  - İşlem geçmişi veya tekrarlayan işlem şablonu bağlı finans hesabı (`409`) ile işlem/bütçe/tekrarlayan şablonda kullanılmış varsayılan kategori (`409`) silinemez; kullanılmamış kayıtlar silinebilir (`204`). Kişisel kategori silindiğinde bütçe ve tekrarlayan şablonlar temizlenir; tamamlanmış işlemler `kategori_id=None` ve `Silinmiş kategori: [kategori adı]` anlık adıyla korunur.
   - PDF E1'deki “hesap silinince tüm verinin silinmesi” maddesi, kesin PDF yorumu değil **raporda açıklanacak bir uygulama yorumu** olarak **kullanıcı profilinin silinmesi** şeklinde uygulanır; kullanıcı profilini sildiğinde bağlı tüm veriler anında kalıcı silinir.
-- **Gizli bilgi hijyeni**: `SECRET_KEY`, `.env` ve `*.db` dosyaları Git deposuna asla eklenmez; yalnızca `.env.example` izlenir.
+- **Gizli bilgi hijyeni**: `SECRET_KEY`, `.env`, `*.db` ve `*.db.yedek_*` dosyaları Git deposuna asla eklenmez; yalnızca `.env.example` izlenir.
 
 ## 5. Aşamalı Çalışma Kuralı
 - Her aşamada önce hedef ve dosya listesi özetlenir; aşama tamamlanıp doğrulamalar çalıştırıldıktan sonra kullanıcıya raporlanır ve bir sonraki aşamaya geçmeden onay beklenir.

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -20,20 +20,17 @@ from app.modeller import (
     VadesiGelenTekrarlayanCikti,
 )
 from app.orm_modeller import (
-    HesapDB,
     IslemDB,
-    KategoriDB,
-    KrediEkstresiDB,
     TekrarlayanDonemKaydiDB,
     TekrarlayanIslemDB,
 )
-from app.servisler.arsiv_servisi import suresi_dolan_arsivleri_temizle
 from app.servisler.hesap_servisi import HesapServisi
 from app.servisler.islem_servisi import IslemServisi
 from app.servisler.kategori_servisi import KategoriServisi
 from app.servisler.rapor_servisi import hesap_etiketi_coz
 
 TekrarlayanDurumFiltresi = Literal["aktif", "pasif", "tumu"]
+AZAMI_OTOMATIK_DONEM_TEK_TUR = 24
 
 
 def _simdi_iso() -> str:
@@ -97,65 +94,15 @@ class TekrarlayanServisi:
             )
         return sablon
 
-    def _hesap_kategori_uyumu_dogrula(
-        self, hesap: HesapDB, kategori: KategoriDB
-    ) -> None:
-        # Karar 2: Nakit/banka hesaplarında gelir ve gider serbest; kredi kartında yalnızca gider.
-        if hesap.tur == "kredi" and kategori.tur != "gider":
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Kredi kartı hesabı için tekrarlayan şablonda yalnızca gider kategorisi seçilebilir",
-            )
-
-    def _kredi_ekstresi_kapali_mi(
-        self, kredi_hesap_id: int, tarih: str
-    ) -> bool:
-        ekstreli = self.db.scalar(
-            select(KrediEkstresiDB.id)
-            .where(
-                KrediEkstresiDB.kullanici_id == self.kullanici_id,
-                KrediEkstresiDB.kredi_hesap_id == kredi_hesap_id,
-                KrediEkstresiDB.donem >= tarih[:7],
-            )
-            .limit(1)
-        )
-        return ekstreli is not None
-
     def _engel_durumu_coz(
         self, sablon: TekrarlayanIslemDB
     ) -> tuple[bool, bool, str | None]:
         """Şablonun sıradaki dönemi için `(onaylanabilir, atlanabilir, engel_nedeni)` döner."""
-        if sablon.kategori.arsivlendi_mi:
-            return (
-                False,
-                False,
-                "Kategori arşivlenmiş; onaylamak veya düzenlemek için kategoriyi geri yükleyin",
-            )
         if sablon.hesap is None or sablon.hesap_id is None:
             return (
                 False,
                 True,
                 "Ödeme hesabı kaldırılmış; yeni bir ödeme kaynağı seçin veya bu dönemi atlayın",
-            )
-        if sablon.hesap.arsivlendi_mi:
-            return (
-                False,
-                True,
-                "Ödeme hesabı arşivlenmiş; onaylamak için hesabı geri yükleyin veya ödeme kaynağını değiştirin",
-            )
-        if sablon.hesap.tur == "kredi" and sablon.kategori.tur != "gider":
-            return (
-                False,
-                True,
-                "Kredi kartı hesabında yalnızca gider kategorisi onaylanabilir",
-            )
-        if sablon.hesap.tur == "kredi" and self._kredi_ekstresi_kapali_mi(
-            sablon.hesap.id, sablon.sonraki_tarih
-        ):
-            return (
-                False,
-                True,
-                f"Kredi kartında {sablon.sonraki_tarih[:7]} veya sonraki dönem ekstresi bulunduğu için harcama üretilemez; isterseniz dönemi atlayabilirsiniz",
             )
         return True, True, None
 
@@ -164,9 +111,7 @@ class TekrarlayanServisi:
     ) -> TekrarlayanCikti:
         vadesi_geldi = sablon.aktif_mi and sablon.sonraki_tarih <= bugun_tarih
         onaylanabilir, _, engel_nedeni = self._engel_durumu_coz(sablon)
-        if not sablon.aktif_mi:
-            onaylanabilir = False
-        elif not vadesi_geldi:
+        if not sablon.aktif_mi or not vadesi_geldi:
             onaylanabilir = False
 
         return TekrarlayanCikti(
@@ -176,11 +121,9 @@ class TekrarlayanServisi:
                 sablon.hesap_id, sablon.hesap, sablon.hesap_adi_anlik
             ),
             hesap_turu=sablon.hesap.tur if sablon.hesap else None,  # type: ignore[arg-type]
-            hesap_arsivli_mi=bool(sablon.hesap.arsivlendi_mi) if sablon.hesap else False,
             kategori_id=sablon.kategori_id,
             kategori_adi=sablon.kategori.ad,
             kategori_turu=sablon.kategori.tur,  # type: ignore[arg-type]
-            kategori_arsivli_mi=sablon.kategori.arsivlendi_mi,
             tutar_kurus=sablon.tutar_kurus,
             aciklama=sablon.aciklama,
             siklik=sablon.siklik,  # type: ignore[arg-type]
@@ -188,6 +131,7 @@ class TekrarlayanServisi:
             sonraki_tarih=sablon.sonraki_tarih,
             sonraki_donem=sablon.sonraki_tarih[:7],
             aktif_mi=sablon.aktif_mi,
+            otomatik_olustur=sablon.otomatik_olustur,
             vadesi_geldi_mi=vadesi_geldi,
             onaylanabilir_mi=onaylanabilir,
             engel_nedeni=engel_nedeni,
@@ -200,7 +144,6 @@ class TekrarlayanServisi:
         *,
         referans_tarih: str | None = None,
     ) -> list[TekrarlayanCikti]:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
         bugun_tarih = _bugun_iso(referans_tarih)
 
         stmt = (
@@ -234,8 +177,7 @@ class TekrarlayanServisi:
     def vadesi_gelenleri_listele(
         self, *, referans_tarih: str | None = None
     ) -> list[VadesiGelenTekrarlayanCikti]:
-        """Karar 4: Vadesi gelmiş işlemleri en eski dönemden başlayarak bildirir."""
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
+        """Vadesi gelmiş işlemleri en eski dönemden başlayarak bildirir."""
         bugun_tarih = _bugun_iso(referans_tarih)
 
         satirlar = (
@@ -249,6 +191,10 @@ class TekrarlayanServisi:
                     TekrarlayanIslemDB.kullanici_id == self.kullanici_id,
                     TekrarlayanIslemDB.aktif_mi.is_(True),
                     TekrarlayanIslemDB.sonraki_tarih <= bugun_tarih,
+                    or_(
+                        TekrarlayanIslemDB.otomatik_olustur.is_(False),
+                        TekrarlayanIslemDB.hesap_id.is_(None),
+                    ),
                 )
                 .order_by(
                     TekrarlayanIslemDB.sonraki_tarih.asc(),
@@ -275,11 +221,9 @@ class TekrarlayanServisi:
                         s.hesap_id, s.hesap, s.hesap_adi_anlik
                     ),
                     hesap_turu=s.hesap.tur if s.hesap else None,  # type: ignore[arg-type]
-                    hesap_arsivli_mi=bool(s.hesap.arsivlendi_mi) if s.hesap else False,
                     kategori_id=s.kategori_id,
                     kategori_adi=s.kategori.ad,
                     kategori_turu=s.kategori.tur,  # type: ignore[arg-type]
-                    kategori_arsivli_mi=s.kategori.arsivlendi_mi,
                     tutar_kurus=s.tutar_kurus,
                     aciklama=s.aciklama,
                     gecikmis_donem_sayisi=gecikmis_sayisi,
@@ -299,7 +243,6 @@ class TekrarlayanServisi:
         kategori = KategoriServisi(
             self.db, self.kullanici_id
         ).aktif_kategori_dogrula(veri.kategori_id)
-        self._hesap_kategori_uyumu_dogrula(hesap, kategori)
 
         sablon = TekrarlayanIslemDB(
             kullanici_id=self.kullanici_id,
@@ -312,12 +255,18 @@ class TekrarlayanServisi:
             baslangic_tarihi=veri.baslangic_tarihi,
             sonraki_tarih=veri.baslangic_tarihi,
             aktif_mi=True,
+            otomatik_olustur=veri.otomatik_olustur,
             olusturma_zamani=_simdi_iso(),
         )
         self.db.add(sablon)
         self.db.commit()
+        bugun_tarih = _bugun_iso(referans_tarih)
+        if veri.otomatik_olustur and veri.baslangic_tarihi <= bugun_tarih:
+            tek_sablon_otomatik_isle(
+                self.db, sablon.id, referans_tarih=bugun_tarih
+            )
         return self._ciktisina_cevir(
-            self._sablon_getir(sablon.id), bugun_tarih=_bugun_iso(referans_tarih)
+            self._sablon_getir(sablon.id), bugun_tarih=bugun_tarih
         )
 
     def guncelle(
@@ -329,11 +278,6 @@ class TekrarlayanServisi:
     ) -> TekrarlayanCikti:
         """Ödeme kaynağını veya şablon alanlarını düzenler; geçmiş işlemleri değiştirmez."""
         sablon = self._sablon_getir(sablon_id)
-        if sablon.kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş kategoriye bağlı tekrarlayan şablon düzenlenemez",
-            )
 
         hesap = HesapServisi(self.db, self.kullanici_id).aktif_hesap_dogrula(
             veri.hesap_id
@@ -341,7 +285,6 @@ class TekrarlayanServisi:
         kategori = KategoriServisi(
             self.db, self.kullanici_id
         ).aktif_kategori_dogrula(veri.kategori_id)
-        self._hesap_kategori_uyumu_dogrula(hesap, kategori)
 
         if (
             veri.baslangic_tarihi is not None
@@ -370,9 +313,20 @@ class TekrarlayanServisi:
         sablon.kategori_id = kategori.id
         sablon.tutar_kurus = veri.tutar_kurus
         sablon.aciklama = veri.aciklama
+        if veri.otomatik_olustur is not None:
+            sablon.otomatik_olustur = veri.otomatik_olustur
         self.db.commit()
+        bugun_tarih = _bugun_iso(referans_tarih)
+        if (
+            sablon.aktif_mi
+            and sablon.otomatik_olustur
+            and sablon.sonraki_tarih <= bugun_tarih
+        ):
+            tek_sablon_otomatik_isle(
+                self.db, sablon.id, referans_tarih=bugun_tarih
+            )
         return self._ciktisina_cevir(
-            self._sablon_getir(sablon.id), bugun_tarih=_bugun_iso(referans_tarih)
+            self._sablon_getir(sablon.id), bugun_tarih=bugun_tarih
         )
 
     def durum_guncelle(
@@ -383,15 +337,19 @@ class TekrarlayanServisi:
         referans_tarih: str | None = None,
     ) -> TekrarlayanCikti:
         sablon = self._sablon_getir(sablon_id)
-        if sablon.kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş kategoriye bağlı tekrarlayan şablon durumu değiştirilemez",
-            )
         sablon.aktif_mi = veri.aktif_mi
         self.db.commit()
+        bugun_tarih = _bugun_iso(referans_tarih)
+        if (
+            sablon.aktif_mi
+            and sablon.otomatik_olustur
+            and sablon.sonraki_tarih <= bugun_tarih
+        ):
+            tek_sablon_otomatik_isle(
+                self.db, sablon.id, referans_tarih=bugun_tarih
+            )
         return self._ciktisina_cevir(
-            self._sablon_getir(sablon.id), bugun_tarih=_bugun_iso(referans_tarih)
+            self._sablon_getir(sablon.id), bugun_tarih=bugun_tarih
         )
 
     def sil(self, sablon_id: int) -> None:
@@ -402,7 +360,7 @@ class TekrarlayanServisi:
     def _donem_sirasi_ve_tekillik_dogrula(
         self, sablon: TekrarlayanIslemDB, istenen_donem: str
     ) -> None:
-        """Karar 4 & 5: Aynı isteğin tekrarını ve sıra dışı dönem işlemini `409` ile engeller."""
+        """Aynı isteğin tekrarını ve sıra dışı dönem işlemini `409` ile engeller."""
         beklenen_donem = sablon.sonraki_tarih[:7]
         if istenen_donem != beklenen_donem:
             onceki_kayit = self.db.scalar(
@@ -461,7 +419,6 @@ class TekrarlayanServisi:
         referans_tarih: str | None = None,
     ) -> TekrarlayanOnayCikti:
         """Vadesi gelen en eski dönemi kullanıcı onayıyla gerçek işleme dönüştürür."""
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
         bugun_tarih = _bugun_iso(referans_tarih)
         sablon = self._sablon_getir(sablon_id)
 
@@ -490,20 +447,8 @@ class TekrarlayanServisi:
         kategori = KategoriServisi(
             self.db, self.kullanici_id
         ).aktif_kategori_dogrula(sablon.kategori_id)
-        self._hesap_kategori_uyumu_dogrula(hesap, kategori)
 
         islem_servisi = IslemServisi(self.db, self.kullanici_id)
-        islem_servisi._kredi_ekstre_donem_kapali_mi_dogrula(
-            hesap,
-            sablon.sonraki_tarih,
-            "Ekstresi oluşturulmuş bir döneme veya öncesine tekrarlayan kredi kartı harcaması üretilemez",
-        )
-
-        eksi_uyari = False
-        if hesap.tur in ("nakit", "banka") and kategori.tur == "gider":
-            if islem_servisi._hesap_guncel_bakiye(hesap) - sablon.tutar_kurus < 0:
-                eksi_uyari = True
-
         simdi = _simdi_iso()
         islem = IslemDB(
             kullanici_id=self.kullanici_id,
@@ -516,7 +461,6 @@ class TekrarlayanServisi:
             tutar_kurus=sablon.tutar_kurus,
             tarih=sablon.sonraki_tarih,
             aciklama=sablon.aciklama,
-            eksi_bakiye_uyari=eksi_uyari,
             tekrarlayan_islem_id=sablon.id,
             tekrar_donemi=veri.donem,
             olusturma_zamani=simdi,
@@ -562,8 +506,7 @@ class TekrarlayanServisi:
         *,
         referans_tarih: str | None = None,
     ) -> TekrarlayanAtlaCikti:
-        """Karar 4 & 5: Finansal işlem oluşturmadan en eski bekleyen dönemi atlar."""
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
+        """Finansal işlem oluşturmadan en eski bekleyen dönemi atlar."""
         bugun_tarih = _bugun_iso(referans_tarih)
         sablon = self._sablon_getir(sablon_id)
 
@@ -571,11 +514,6 @@ class TekrarlayanServisi:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Duraklatılmış tekrarlayan şablonun dönemi atlanamaz",
-            )
-        if sablon.kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş kategoriye bağlı tekrarlayan şablonun dönemi atlanamaz",
             )
 
         self._donem_sirasi_ve_tekillik_dogrula(sablon, veri.donem)
@@ -614,3 +552,121 @@ class TekrarlayanServisi:
             atlanan_donem=veri.donem,
             mesaj=f"{veri.donem} dönemi işlem oluşturulmadan atlandı",
         )
+
+
+def _donem_zaten_islenmis_mi(db: Session, sablon_id: int, donem: str) -> bool:
+    """Aynı şablon ve dönem için işlem veya dönem kaydı olup olmadığını denetler."""
+    mevcut_kayit = db.scalar(
+        select(TekrarlayanDonemKaydiDB.id)
+        .where(
+            TekrarlayanDonemKaydiDB.tekrarlayan_islem_id == sablon_id,
+            TekrarlayanDonemKaydiDB.donem == donem,
+        )
+        .limit(1)
+    )
+    if mevcut_kayit is not None:
+        return True
+    mevcut_islem = db.scalar(
+        select(IslemDB.id)
+        .where(
+            IslemDB.tekrarlayan_islem_id == sablon_id,
+            IslemDB.tekrar_donemi == donem,
+        )
+        .limit(1)
+    )
+    return mevcut_islem is not None
+
+
+def tek_sablon_otomatik_isle(
+    db: Session,
+    sablon_id: int,
+    *,
+    referans_tarih: str | None = None,
+    azami_donem: int = AZAMI_OTOMATIK_DONEM_TEK_TUR,
+) -> int:
+    """Aktif ve otomatik moddaki tek bir şablonun vadesi gelmiş dönemlerini işler.
+
+    - Tek turda en fazla `azami_donem` (varsayılan 24) dönem işlenir; kalan
+      gecikmiş dönemler sonraki kontrol turlarında tamamlanır.
+    - `IntegrityError` (eşzamanlı çalışan başka bir iş parçacığı) oluşursa
+      işlem geri alınır ve aynı dönem ikinci kez oluşturulmaz.
+    - Her dönem atomik olarak `IslemDB` + `TekrarlayanDonemKaydiDB(durum='otomatik')`
+      + `sonraki_tarih` ilerletmesi ile kaydedilir.
+    """
+    bugun_tarih = _bugun_iso(referans_tarih)
+    olusturulan = 0
+    deneme = 0
+
+    while deneme < azami_donem:
+        sablon = db.execute(
+            select(TekrarlayanIslemDB)
+            .options(
+                joinedload(TekrarlayanIslemDB.hesap),
+                joinedload(TekrarlayanIslemDB.kategori),
+            )
+            .where(TekrarlayanIslemDB.id == sablon_id)
+        ).scalar_one_or_none()
+
+        if (
+            sablon is None
+            or not sablon.aktif_mi
+            or not sablon.otomatik_olustur
+            or sablon.hesap_id is None
+            or sablon.hesap is None
+            or sablon.kategori is None
+            or sablon.sonraki_tarih > bugun_tarih
+        ):
+            break
+
+        donem = sablon.sonraki_tarih[:7]
+        deneme += 1
+
+        if _donem_zaten_islenmis_mi(db, sablon.id, donem):
+            sablon.sonraki_tarih = ay_ekle(
+                sablon.sonraki_tarih, sablon.baslangic_tarihi, 1
+            )
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                break
+            continue
+
+        simdi = _simdi_iso()
+        islem = IslemDB(
+            kullanici_id=sablon.kullanici_id,
+            hesap_id=sablon.hesap.id,
+            hesap_adi_anlik=sablon.hesap.ad,
+            kategori_id=sablon.kategori.id,
+            kategori_adi_anlik=sablon.kategori.ad,
+            tur=sablon.kategori.tur,
+            kaynak="tekrarlayan",
+            tutar_kurus=sablon.tutar_kurus,
+            tarih=sablon.sonraki_tarih,
+            aciklama=sablon.aciklama,
+            tekrarlayan_islem_id=sablon.id,
+            tekrar_donemi=donem,
+            olusturma_zamani=simdi,
+        )
+        db.add(islem)
+        try:
+            db.flush()
+            donem_kaydi = TekrarlayanDonemKaydiDB(
+                kullanici_id=sablon.kullanici_id,
+                tekrarlayan_islem_id=sablon.id,
+                donem=donem,
+                durum="otomatik",
+                islem_id=islem.id,
+                olusturma_zamani=simdi,
+            )
+            db.add(donem_kaydi)
+            sablon.sonraki_tarih = ay_ekle(
+                sablon.sonraki_tarih, sablon.baslangic_tarihi, 1
+            )
+            db.commit()
+            olusturulan += 1
+        except IntegrityError:
+            db.rollback()
+            break
+
+    return olusturulan

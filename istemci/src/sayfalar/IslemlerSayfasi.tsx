@@ -62,8 +62,8 @@ export function IslemlerSayfasi() {
             token,
             signal,
           ),
-          hesaplariGetir(token, 'tumu', signal),
-          kategorileriGetir(token, 'tumu', undefined, signal),
+          hesaplariGetir(token, signal),
+          kategorileriGetir(token, undefined, signal),
         ]);
         setIslemler(islemYanit.kayitlar);
         setToplam(islemYanit.toplam);
@@ -175,8 +175,8 @@ export function IslemlerSayfasi() {
               <span className="rozet">{toplam} kayıt</span>
             </div>
             <p className="bilgi">
-              Gelir, gider, kredi ödemesi ve faiz hareketlerinizi tarih aralığı,
-              hesap, kategori ve türe göre filtreleyip yönetebilirsiniz.
+              Gelir ve gider hareketlerinizi tarih aralığı, hesap, kategori ve
+              türe göre filtreleyip yönetebilirsiniz.
             </p>
           </div>
           <Link to="/islemler/yeni" className="baglanti-dugme islem-ekle-dugme">
@@ -256,8 +256,6 @@ export function IslemlerSayfasi() {
               <option value="">Tümü</option>
               <option value="gelir">Gelir</option>
               <option value="gider">Gider</option>
-              <option value="kredi_odemesi">Kredi Ödemesi</option>
-              <option value="kredi_faizi">Kredi Faizi</option>
             </select>
           </label>
 
@@ -337,8 +335,8 @@ export function IslemlerSayfasi() {
             <h2>CSV Dışa / İçe Aktarma</h2>
             <p className="bilgi">
               {aktifFiltreVar
-                ? 'Dışa aktarma işlemi seçili süzgeçlere göre CSV dosyası indirir; banka veya kredi kartı ekstrenizi toplu aktarabilirsiniz.'
-                : 'Tüm işlemlerinizi CSV olarak indirebilir veya banka/kredi kartı ekstrenizi önizleyerek toplu içe aktarabilirsiniz.'}
+                ? 'Dışa aktarma işlemi seçili süzgeçlere göre CSV dosyası indirir; banka veya hesap ekstrenizi toplu aktarabilirsiniz.'
+                : 'Tüm işlemlerinizi CSV olarak indirebilir veya banka/hesap ekstrenizi önizleyerek toplu içe aktarabilirsiniz.'}
             </p>
           </div>
           <div className="eylem-grubu">

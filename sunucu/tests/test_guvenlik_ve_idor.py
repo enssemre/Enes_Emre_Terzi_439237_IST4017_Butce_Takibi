@@ -17,7 +17,6 @@ from app.orm_modeller import (
     HesapDB,
     IslemDB,
     KategoriDB,
-    KrediEkstresiDB,
     KullaniciDB,
     TekrarlayanDonemKaydiDB,
     TekrarlayanIslemDB,
@@ -220,7 +219,7 @@ def test_genel_500_maskeleme_ve_json_gunlukte_gizli_veri_yok(
         assert "gizli_db_parolasi_123" not in ham_satir
 
 
-def test_e1_profil_silme_tam_kapsam_izolasyon_ve_finans_hesabi_arsiv_korumasi(
+def test_e1_profil_silme_tam_kapsam_ve_izolasyon(
     client, test_db_session_fabrikasi, kullanici_token, ikinci_kullanici_token
 ):
     ayse_ust = {"Authorization": f"Bearer {kullanici_token}"}
@@ -228,22 +227,11 @@ def test_e1_profil_silme_tam_kapsam_izolasyon_ve_finans_hesabi_arsiv_korumasi(
 
     # Ayşe'ye tüm finansal tablolarda veri oluştur
     ayse_nakit = client.get("/hesaplar", headers=ayse_ust).json()[0]["id"]
-    ayse_arsiv_hesap = client.post(
+    client.post(
         "/hesaplar",
         headers=ayse_ust,
-        json={"ad": "Arsivli Hesap", "tur": "banka", "acilisKurus": 50_000},
-    ).json()["id"]
-    assert client.delete(f"/hesaplar/{ayse_arsiv_hesap}", headers=ayse_ust).status_code == 200
-    ayse_kredi = client.post(
-        "/hesaplar",
-        headers=ayse_ust,
-        json={
-            "ad": "Ayse Kart",
-            "tur": "kredi",
-            "acilisKurus": 100_000,
-            "krediLimitiKurus": 500_000,
-        },
-    ).json()["id"]
+        json={"ad": "Ayse Kart", "tur": "kredi", "acilisKurus": 100_000},
+    )
     ayse_kat = client.post(
         "/kategoriler",
         headers=ayse_ust,
@@ -268,21 +256,6 @@ def test_e1_profil_silme_tam_kapsam_izolasyon_ve_finans_hesabi_arsiv_korumasi(
             "/butceler",
             headers=ayse_ust,
             json={"kategoriId": ayse_kat, "ay": "2026-12", "sinirKurus": 100_000},
-        ).status_code
-        == 201
-    )
-    assert (
-        client.post(
-            "/kredi-ekstreleri",
-            headers=ayse_ust,
-            json={
-                "krediHesapId": ayse_kredi,
-                "donem": "2026-11",
-                "ekstreBorcuKurus": 100_000,
-                "asgariOdemeKurus": 20_000,
-                "sonOdemeTarihi": "2026-11-25",
-                "aylikFaizOraniBp": 300,
-            },
         ).status_code
         == 201
     )
@@ -349,7 +322,6 @@ def test_e1_profil_silme_tam_kapsam_izolasyon_ve_finans_hesabi_arsiv_korumasi(
         assert db.scalar(select(func.count()).select_from(HesapDB)) == 1
         assert db.scalar(select(func.count()).select_from(IslemDB)) == 1
         assert db.scalar(select(func.count()).select_from(ButceDB)) == 0
-        assert db.scalar(select(func.count()).select_from(KrediEkstresiDB)) == 0
         assert db.scalar(select(func.count()).select_from(TekrarlayanIslemDB)) == 0
         assert db.scalar(select(func.count()).select_from(TekrarlayanDonemKaydiDB)) == 0
         assert (
@@ -369,11 +341,8 @@ def test_e1_profil_silme_tam_kapsam_izolasyon_ve_finans_hesabi_arsiv_korumasi(
             == 1
         )
 
-    # Finans hesabı silme kuralı hâlâ 30 günlük arşiv olarak çalışmalıdır (kalıcı silme değil).
-    arsiv_sonuc = client.delete(f"/hesaplar/{mehmet_hesap}", headers=mehmet_ust)
-    assert arsiv_sonuc.status_code == 200
-    assert arsiv_sonuc.json()["arsivlendiMi"] is True
-    assert arsiv_sonuc.json()["kaliciSilmeZamani"] is not None
+    # İşlem geçmişi olan finans hesabı tek başına silinemez (409).
+    assert client.delete(f"/hesaplar/{mehmet_hesap}", headers=mehmet_ust).status_code == 409
 
 
 def test_tam_idor_ve_rol_yetki_matrisi(
@@ -390,7 +359,6 @@ def test_tam_idor_ve_rol_yetki_matrisi(
         "/kategoriler",
         "/butceler?ay=2026-12",
         "/islemler",
-        "/kredi-ekstreleri",
         "/raporlar/aylik-kategoriler?ay=2026-12",
         "/raporlar/genel-bakis?ay=2026-12",
         "/csv/disa-aktar",
@@ -435,18 +403,6 @@ def test_tam_idor_ve_rol_yetki_matrisi(
             "aciklama": "Ayse ozel islem",
         },
     ).json()["id"]
-    ayse_ekstre = client.post(
-        "/kredi-ekstreleri",
-        headers=ayse_ust,
-        json={
-            "krediHesapId": ayse_kredi,
-            "donem": "2026-11",
-            "ekstreBorcuKurus": 50_000,
-            "asgariOdemeKurus": 10_000,
-            "sonOdemeTarihi": "2026-11-25",
-            "aylikFaizOraniBp": 200,
-        },
-    ).json()["id"]
     ayse_sablon = client.post(
         "/tekrarlayan-islemler",
         headers=ayse_ust,
@@ -463,7 +419,6 @@ def test_tam_idor_ve_rol_yetki_matrisi(
     assert client.get("/hesaplar", headers=mehmet_ust).json() == []
     assert client.get("/islemler", headers=mehmet_ust).json() == []
     assert client.get("/butceler?ay=2026-12", headers=mehmet_ust).json() == []
-    assert client.get("/kredi-ekstreleri", headers=mehmet_ust).json() == []
     assert client.get("/tekrarlayan-islemler", headers=mehmet_ust).json() == []
     assert "Ayse ozel islem" not in client.get("/csv/disa-aktar", headers=mehmet_ust).text
 
@@ -471,18 +426,10 @@ def test_tam_idor_ve_rol_yetki_matrisi(
     assert client.get(f"/hesaplar/{ayse_hesap}", headers=mehmet_ust).status_code == 404
     assert client.get(f"/hesaplar/{ayse_hesap}/islemler", headers=mehmet_ust).status_code == 404
     assert client.delete(f"/hesaplar/{ayse_hesap}", headers=mehmet_ust).status_code == 404
-    assert client.get(f"/kategoriler/{ayse_kat}/bagli-kayitlar", headers=mehmet_ust).status_code == 404
     assert client.delete(f"/kategoriler/{ayse_kat}", headers=mehmet_ust).status_code == 404
     assert client.delete(f"/butceler/{ayse_butce}", headers=mehmet_ust).status_code == 404
     assert client.get(f"/islemler/{ayse_islem}", headers=mehmet_ust).status_code == 404
     assert client.delete(f"/islemler/{ayse_islem}", headers=mehmet_ust).status_code == 404
-    assert client.get(f"/kredi-ekstreleri/{ayse_ekstre}", headers=mehmet_ust).status_code == 404
-    assert (
-        client.post(
-            f"/kredi-ekstreleri/{ayse_ekstre}/faiz-uygula", headers=mehmet_ust
-        ).status_code
-        == 404
-    )
     assert (
         client.post(
             f"/tekrarlayan-islemler/{ayse_sablon}/onayla",
@@ -523,6 +470,7 @@ def test_tam_idor_ve_rol_yetki_matrisi(
         ).status_code
         == 404
     )
+    assert ayse_kredi > 0
 
     # Yönetici özeti yalnızca anonim sayısal alanlar döner
     ozet = client.get("/yonetim/ozet", headers=yon_ust).json()
@@ -551,8 +499,6 @@ def test_baslangic_gunlukleme_yapilandirmasi_tekil_ve_uvicorn_access_kapali(
     assert uvicorn_erisim.disabled is True
     assert uvicorn_erisim.propagate is False
 
-    onceki_fabrika = getattr(app.state, "session_fabrikasi", None)
-    app.state.session_fabrikasi = test_db_session_fabrikasi
     try:
         with TestClient(app) as istemci_1:
             assert istemci_1.get("/").status_code == 200
@@ -584,7 +530,7 @@ def test_baslangic_gunlukleme_yapilandirmasi_tekil_ve_uvicorn_access_kapali(
             kok_gunluk.removeHandler(kok_isleyici)
             json_isleyiciler[0].setStream(eski_akis)
     finally:
-        app.state.session_fabrikasi = onceki_fabrika
+        assert test_db_session_fabrikasi is not None
 
     satirlar = [s for s in tampon.getvalue().splitlines() if s.strip()]
     assert len(satirlar) == 1

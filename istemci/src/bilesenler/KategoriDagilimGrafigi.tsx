@@ -15,8 +15,8 @@ export function KategoriDagilimGrafigi({
   if (kalemler.length === 0) {
     return (
       <p className="bilgi">
-        Seçili ay için gider veya kredi faizi kaydı bulunmuyor. Harcama
-        eklediğinizde kategori dağılım grafiği ve tablosu burada görünecektir.
+        Seçili ay için gider kaydı bulunmuyor. Harcama eklediğinizde kategori
+        dağılım grafiği ve tablosu burada görünecektir.
       </p>
     );
   }
@@ -68,12 +68,6 @@ export function KategoriDagilimGrafigi({
                 />
                 <span className="pasta-lejant-ad">
                   {kalem.kategoriAdi}
-                  {kalem.tur === 'kredi_faizi' && (
-                    <span className="rozet rozet-tehlike">Ayrı Faiz</span>
-                  )}
-                  {kalem.kategoriArsivliMi && (
-                    <span className="rozet rozet-uyari">Arşivli</span>
-                  )}
                   {kalem.kategoriSilindiMi && (
                     <span className="rozet rozet-uyari">Silinmiş</span>
                   )}
@@ -112,17 +106,11 @@ export function KategoriDagilimGrafigi({
                     aria-hidden="true"
                   />{' '}
                   {kalem.kategoriAdi}
-                  {kalem.tur === 'kredi_faizi' && (
-                    <span className="rozet rozet-tehlike">Ayrı Faiz Kalemi</span>
-                  )}
-                  {kalem.kategoriArsivliMi && (
-                    <span className="rozet rozet-uyari">Arşivli</span>
-                  )}
                   {kalem.kategoriSilindiMi && (
                     <span className="rozet rozet-uyari">Silinmiş</span>
                   )}
                 </td>
-                <td>{kalem.tur === 'kredi_faizi' ? 'Kredi Faizi' : 'Gider'}</td>
+                <td>Gider</td>
                 <td>
                   <strong>{tlBicimle(kalem.toplamKurus)}</strong>
                 </td>

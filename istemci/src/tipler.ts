@@ -23,7 +23,6 @@ export interface IlkHesapGirdi {
   ad: string;
   tur: HesapTuru;
   acilisKurus: number;
-  krediLimitiKurus: number | null;
 }
 
 export interface IlkHesapCikti {
@@ -31,7 +30,6 @@ export interface IlkHesapCikti {
   ad: string;
   tur: HesapTuru;
   acilisKurus: number;
-  krediLimitiKurus: number | null;
   olusturmaZamani: string;
 }
 
@@ -64,13 +62,7 @@ export interface Hesap {
   tur: HesapTuru;
   acilisKurus: number;
   guncelBakiyeKurus: number;
-  borcKurus: number;
-  eksiBakiyeMi: boolean;
-  krediLimitiKurus: number | null;
-  krediKullanimYuzdesi: number | null;
-  arsivlendiMi: boolean;
-  arsivlenmeZamani: string | null;
-  kaliciSilmeZamani: string | null;
+  islemSayisi: number;
   olusturmaZamani: string;
 }
 
@@ -78,32 +70,18 @@ export interface HesapOlusturGirdi {
   ad: string;
   tur: HesapTuru;
   acilisKurus: number;
-  krediLimitiKurus: number | null;
 }
 
 export interface HesapGuncelleGirdi {
   ad: string;
   acilisKurus: number;
-  krediLimitiKurus: number | null;
 }
 
 export interface HesapOzeti {
   nakitBankaToplamKurus: number;
-  eksiBakiyeBorcKurus: number;
-  krediBorcuKurus: number;
+  krediToplamKurus: number;
   netBakiyeKurus: number;
-  aktifHesapSayisi: number;
-  arsivliHesapSayisi: number;
-}
-
-export interface TopluArsivleGirdi {
-  tur: HesapTuru | null;
-}
-
-export interface TopluArsivleYaniti {
-  arsivlenenAdet: number;
-  kaliciSilmeZamani: string | null;
-  mesaj: string;
+  hesapSayisi: number;
 }
 
 export interface HesapIslemGecmisi {
@@ -114,7 +92,7 @@ export interface HesapIslemGecmisi {
   readonly kategoriId: number | null;
   kategoriAdi?: string | null;
   kategoriSilindiMi?: boolean;
-  tur: IslemTuru;
+  tur: IslemCiktiTuru;
   kaynak: string;
   tutarKurus: number;
   tarih: string;
@@ -128,8 +106,6 @@ export interface VarsayilanKategori {
   readonly id: number;
   ad: string;
   tur: KategoriTuru;
-  arsivlendiMi: boolean;
-  arsivlenmeZamani: string | null;
   olusturmaZamani: string;
 }
 
@@ -152,9 +128,6 @@ export interface Kategori {
   ad: string;
   tur: KategoriTuru;
   varsayilanMi: boolean;
-  arsivlendiMi: boolean;
-  arsivlenmeZamani: string | null;
-  kaliciSilmeZamani: string | null;
   olusturmaZamani: string;
 }
 
@@ -171,7 +144,7 @@ export interface KategoriBagliButceOzeti {
 
 export interface KategoriBagliTekrarlayanOzeti {
   readonly id: number;
-  hesapId: number;
+  hesapId: number | null;
   tutarKurus: number;
   aciklama: string;
   sonrakiTarih: string;
@@ -185,7 +158,8 @@ export interface KategoriBagliKayitOzeti {
   tekrarlayanlar: KategoriBagliTekrarlayanOzeti[];
 }
 
-export type IslemTuru = 'gelir' | 'gider' | 'kredi_odemesi' | 'kredi_faizi';
+export type IslemTuru = 'gelir' | 'gider';
+export type IslemCiktiTuru = 'gelir' | 'gider' | 'kredi_odemesi';
 
 export interface Islem {
   readonly id: number;
@@ -195,15 +169,11 @@ export interface Islem {
   readonly kategoriId: number | null;
   kategoriAdi: string;
   kategoriSilindiMi: boolean;
-  kategoriArsivliMi: boolean;
-  tur: IslemTuru;
+  tur: IslemCiktiTuru;
   kaynak: string;
   tutarKurus: number;
   tarih: string;
   aciklama: string;
-  eksiBakiyeUyari: boolean;
-  asgariAltiUyari?: boolean;
-  krediEkstreId?: number | null;
   olusturmaZamani: string;
 }
 
@@ -224,7 +194,6 @@ export interface Butce {
   readonly id: number;
   readonly kategoriId: number;
   kategoriAdi: string;
-  kategoriArsivliMi: boolean;
   ay: string;
   sinirKurus: number;
   harcananKurus: number;
@@ -247,7 +216,6 @@ export interface KategoriAylikToplam {
   kategoriId: number | null;
   kategoriAdi: string;
   kategoriSilindiMi: boolean;
-  kategoriArsivliMi: boolean;
   tur: IslemTuru;
   toplamKurus: number;
 }
@@ -267,79 +235,6 @@ export interface GenelBakis {
   hesaplar: Hesap[];
   butceler: Butce[];
   sonIslemler: Islem[];
-}
-
-export type OdemeTipi = 'asgari' | 'tam' | 'ozel';
-
-export interface KrediEkstre {
-  readonly id: number;
-  readonly krediHesapId: number;
-  krediHesapAdi: string;
-  donem: string;
-  ekstreBorcuKurus: number;
-  asgariOdemeKurus: number;
-  sonOdemeTarihi: string;
-  aylikFaizOraniBp: number;
-  odenenKurus: number;
-  kalanEkstreBorcuKurus: number;
-  kalanAsgariOdemeKurus: number;
-  devredenBorcKurus: number;
-  uygulananFaizKurus: number;
-  faizUygulandiMi: boolean;
-  guncelKartBorcuKurus: number;
-  krediLimitiKurus: number | null;
-  krediKullanimYuzdesi: number | null;
-  asgariTamamlandiMi: boolean;
-  tamamenOdendiMi: boolean;
-  asgariAltiUyari: boolean;
-  olusturmaZamani: string;
-}
-
-export interface KrediEkstreDetay {
-  ekstre: KrediEkstre;
-  hareketler: Islem[];
-}
-
-export interface KrediEkstreOlusturGirdi {
-  krediHesapId: number;
-  donem: string;
-  ekstreBorcuKurus: number;
-  asgariOdemeKurus: number;
-  sonOdemeTarihi: string;
-  aylikFaizOraniBp: number;
-}
-
-export interface KrediEkstreGuncelleGirdi {
-  ekstreBorcuKurus: number;
-  asgariOdemeKurus: number;
-  sonOdemeTarihi: string;
-  aylikFaizOraniBp: number;
-}
-
-export interface KrediOdemeGirdi {
-  odemeHesapId: number;
-  odemeTipi: OdemeTipi;
-  tutarKurus?: number | null;
-  tarih: string;
-  aciklama: string;
-}
-
-export interface KrediOdemeYaniti {
-  ekstre: KrediEkstre;
-  islem: Islem;
-  odenenTutarKurus: number;
-  asgariAltiUyari: boolean;
-  uyariMesaji: string | null;
-  odemeHesapGuncelBakiyeKurus: number;
-  krediKartGuncelBorcKurus: number;
-}
-
-export interface KrediFaizDevirYaniti {
-  ekstre: KrediEkstre;
-  faizIslemi: Islem | null;
-  uygulananFaizKurus: number;
-  devredenBorcKurus: number;
-  mesaj: string;
 }
 
 export type CsvSatirDurumu = 'aktarilabilir' | 'supheli_tekrar' | 'hatali';
@@ -398,11 +293,9 @@ export interface TekrarlayanIslem {
   hesapId: number | null;
   hesapAdi: string;
   hesapTuru: HesapTuru | null;
-  hesapArsivliMi: boolean;
   kategoriId: number;
   kategoriAdi: string;
   kategoriTuru: KategoriTuru;
-  kategoriArsivliMi: boolean;
   tutarKurus: number;
   aciklama: string;
   siklik: TekrarSiklik;
@@ -410,6 +303,7 @@ export interface TekrarlayanIslem {
   sonrakiTarih: string;
   sonrakiDonem: string;
   aktifMi: boolean;
+  otomatikOlustur: boolean;
   vadesiGeldiMi: boolean;
   onaylanabilirMi: boolean;
   engelNedeni: string | null;
@@ -423,11 +317,9 @@ export interface VadesiGelenTekrarlayan {
   hesapId: number | null;
   hesapAdi: string;
   hesapTuru: HesapTuru | null;
-  hesapArsivliMi: boolean;
   kategoriId: number;
   kategoriAdi: string;
   kategoriTuru: KategoriTuru;
-  kategoriArsivliMi: boolean;
   tutarKurus: number;
   aciklama: string;
   gecikmisDonemSayisi: number;
@@ -442,6 +334,7 @@ export interface TekrarlayanFormGirdi {
   tutarKurus: number;
   aciklama: string;
   baslangicTarihi?: string;
+  otomatikOlustur?: boolean;
 }
 
 export interface TekrarlayanOnayYaniti {

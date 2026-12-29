@@ -117,12 +117,12 @@ def test_csv_onizleme_turkce_bicim_tekrar_tespiti_ve_secilemez_kurallari(
     ust = {"Authorization": f"Bearer {kullanici_token}"}
     hesap_id, gider_kat_id, gelir_kat_id = _ayse_hesap_ve_kategoriler(client, ust)
 
-    arsivli_kat_id = client.post(
+    silinen_kat_id = client.post(
         "/kategoriler",
         headers=ust,
         json={"ad": "EskiAbone", "tur": "gider"},
     ).json()["id"]
-    assert client.delete(f"/kategoriler/{arsivli_kat_id}", headers=ust).status_code == 200
+    assert client.delete(f"/kategoriler/{silinen_kat_id}", headers=ust).status_code == 204
 
     mevcut = client.post(
         "/islemler",
@@ -144,7 +144,7 @@ def test_csv_onizleme_turkce_bicim_tekrar_tespiti_ve_secilemez_kurallari(
             "05.12.2026;-1.250,50;Kira odemesi;Market",
             "06/12/2026;+3.500,00;Maas girisi;Maas",
             "31.02.2026;-50,00;Gecersiz tarih;Market",
-            "07.12.2026;-100,00;Arsivli kategori;EskiAbone",
+            "07.12.2026;-100,00;Bilinmeyen kategori;EskiAbone",
             "08.12.2026;abc;Bozuk tutar;Market",
         ]
     ).encode("utf-8")
@@ -167,9 +167,9 @@ def test_csv_onizleme_turkce_bicim_tekrar_tespiti_ve_secilemez_kurallari(
     govde = yanit.json()
     assert govde["ayirici"] == ";"
     assert govde["toplamSatir"] == 7
-    assert govde["aktarilabilirSayisi"] == 2
+    assert govde["aktarilabilirSayisi"] == 3
     assert govde["supheliTekrarSayisi"] == 2
-    assert govde["hataliSayisi"] == 3
+    assert govde["hataliSayisi"] == 2
     assert govde["bilgiNotu"] is None
 
     satirlar = {s["satirNo"]: s for s in govde["satirlar"]}
@@ -193,51 +193,51 @@ def test_csv_onizleme_turkce_bicim_tekrar_tespiti_ve_secilemez_kurallari(
 
     assert satirlar[5]["durum"] == "hatali"
     assert satirlar[5]["secilebilirMi"] is False
-    assert satirlar[6]["durum"] == "hatali"
-    assert satirlar[6]["secilebilirMi"] is False
+    # Silinen kategori arşivde olmadığı için varsayılan gider kategorisine (Market) düşer.
+    assert satirlar[6]["durum"] == "aktarilabilir"
+    assert satirlar[6]["secilebilirMi"] is True
+    assert satirlar[6]["kategoriId"] == gider_kat_id
     assert satirlar[7]["durum"] == "hatali"
     assert satirlar[7]["secilebilirMi"] is False
 
+    # Varsayılan gider kategorisi verilmezse bilinmeyen kategori satırı hatalı işaretlenir.
+    varsayilansiz = client.post(
+        "/csv/onizle",
+        headers=ust,
+        files={"dosya": ("ekstre.csv", csv_icerik, "text/csv")},
+        data={
+            "hesapId": str(hesap_id),
+            "tarihSutunu": "Islem Tarihi",
+            "tutarSutunu": "Tutar",
+            "aciklamaSutunu": "Aciklama",
+            "kategoriSutunu": "Kategori",
+            "varsayilanGelirKategoriId": str(gelir_kat_id),
+        },
+    )
+    assert varsayilansiz.status_code == 200
+    v_satirlar = {s["satirNo"]: s for s in varsayilansiz.json()["satirlar"]}
+    assert v_satirlar[6]["durum"] == "hatali"
+    assert v_satirlar[6]["secilebilirMi"] is False
 
-def test_csv_kredi_karti_pozitif_tutar_gider_yorumu_iade_ve_kapali_ekstre_korumasi(
+
+def test_csv_kredi_hesabi_pozitif_gider_ve_negatif_gelir_yorumu(
     client, kullanici_token
 ):
     ust = {"Authorization": f"Bearer {kullanici_token}"}
-    _, gider_kat_id, _ = _ayse_hesap_ve_kategoriler(client, ust)
+    _, gider_kat_id, gelir_kat_id = _ayse_hesap_ve_kategoriler(client, ust)
 
     kredi_id = client.post(
         "/hesaplar",
         headers=ust,
-        json={
-            "ad": "Kart CSV",
-            "tur": "kredi",
-            "acilisKurus": 100_000,
-            "krediLimitiKurus": 500_000,
-        },
+        json={"ad": "Kart CSV", "tur": "kredi", "acilisKurus": 100_000},
     ).json()["id"]
 
-    assert (
-        client.post(
-            "/kredi-ekstreleri",
-            headers=ust,
-            json={
-                "krediHesapId": kredi_id,
-                "donem": "2026-11",
-                "ekstreBorcuKurus": 100_000,
-                "asgariOdemeKurus": 20_000,
-                "sonOdemeTarihi": "2026-11-25",
-                "aylikFaizOraniBp": 300,
-            },
-        ).status_code
-        == 201
-    )
-
+    # Tüm hesap türlerinde ortak işaret kuralı: negatif -> gider, pozitif -> gelir.
     csv_icerik = "\n".join(
         [
             "Tarih,Tutar,Aciklama",
-            "2026-12-05,450.75,Acik donem harcama",
-            "2026-12-06,-120.00,Magaza iadesi",
-            "2026-11-15,200.00,Kapali donem harcama",
+            "2026-12-05,-450.75,Kart harcama",
+            "2026-12-06,+120.00,Kart borc azaltma",
         ]
     ).encode("utf-8")
 
@@ -251,23 +251,48 @@ def test_csv_kredi_karti_pozitif_tutar_gider_yorumu_iade_ve_kapali_ekstre_koruma
             "tutarSutunu": "Tutar",
             "aciklamaSutunu": "Aciklama",
             "varsayilanGiderKategoriId": str(gider_kat_id),
+            "varsayilanGelirKategoriId": str(gelir_kat_id),
         },
     )
     assert onizle.status_code == 200
     govde = onizle.json()
-    assert govde["bilgiNotu"] is not None
-    assert "pozitif tutarlar gider" in govde["bilgiNotu"].lower()
-    assert govde["aktarilabilirSayisi"] == 1
-    assert govde["hataliSayisi"] == 2
+    assert govde["bilgiNotu"] is None
+    assert govde["aktarilabilirSayisi"] == 2
+    assert govde["hataliSayisi"] == 0
 
     satirlar = {s["satirNo"]: s for s in govde["satirlar"]}
     assert satirlar[1]["durum"] == "aktarilabilir"
     assert satirlar[1]["tur"] == "gider"
     assert satirlar[1]["tutarKurus"] == 45_075
-    assert satirlar[2]["durum"] == "hatali"
-    assert "iade" in " ".join(satirlar[2]["nedenler"]).lower()
-    assert satirlar[3]["durum"] == "hatali"
-    assert "ekstre" in " ".join(satirlar[3]["nedenler"]).lower()
+    assert satirlar[2]["durum"] == "aktarilabilir"
+    assert satirlar[2]["tur"] == "gelir"
+    assert satirlar[2]["tutarKurus"] == 12_000
+
+    # Açık Tur sütununda "Iade" satırı hatalı olarak reddedilmeye devam eder.
+    iade_csv = "\n".join(
+        [
+            "Tarih,Tutar,Tur,Aciklama",
+            "2026-12-07,100.00,Iade,Magaza iadesi",
+        ]
+    ).encode("utf-8")
+    iade_onizle = client.post(
+        "/csv/onizle",
+        headers=ust,
+        files={"dosya": ("iade.csv", iade_csv, "text/csv")},
+        data={
+            "hesapId": str(kredi_id),
+            "tarihSutunu": "Tarih",
+            "tutarSutunu": "Tutar",
+            "turSutunu": "Tur",
+            "aciklamaSutunu": "Aciklama",
+            "varsayilanGiderKategoriId": str(gider_kat_id),
+            "varsayilanGelirKategoriId": str(gelir_kat_id),
+        },
+    )
+    assert iade_onizle.status_code == 200
+    assert iade_onizle.json()["hataliSayisi"] == 1
+    assert iade_onizle.json()["satirlar"][0]["durum"] == "hatali"
+    assert iade_onizle.json()["satirlar"][0]["secilebilirMi"] is False
 
 
 def test_csv_atomik_ice_aktarma_basari_ve_hata_aninda_tam_geri_alma(
@@ -332,27 +357,13 @@ def test_csv_atomik_ice_aktarma_basari_ve_hata_aninda_tam_geri_alma(
     )
     assert tekrarli_paket.status_code == 409
 
+    # Kredi hesabına yabancı kategoriyle gelen satır paket bütünlüğünü bozar -> tüm paket geri alınır.
     kredi_id = client.post(
         "/hesaplar",
         headers=ayse_ust,
         json={"ad": "Atomik Kart", "tur": "kredi", "acilisKurus": 50_000},
     ).json()["id"]
-    assert (
-        client.post(
-            "/kredi-ekstreleri",
-            headers=ayse_ust,
-            json={
-                "krediHesapId": kredi_id,
-                "donem": "2026-11",
-                "ekstreBorcuKurus": 50_000,
-                "asgariOdemeKurus": 10_000,
-                "sonOdemeTarihi": "2026-11-25",
-                "aylikFaizOraniBp": 200,
-            },
-        ).status_code
-        == 201
-    )
-    kapali_paket = client.post(
+    hatali_paket = client.post(
         "/csv/ice-aktar",
         headers=ayse_ust,
         json={
@@ -364,20 +375,20 @@ def test_csv_atomik_ice_aktarma_basari_ve_hata_aninda_tam_geri_alma(
                     "tur": "gider",
                     "tutarKurus": 15_000,
                     "kategoriId": gider_kat_id,
-                    "aciklama": "Acik donem",
+                    "aciklama": "Gecerli satir",
                 },
                 {
                     "satirNo": 2,
-                    "tarih": "2026-11-10",
+                    "tarih": "2026-12-11",
                     "tur": "gider",
                     "tutarKurus": 10_000,
-                    "kategoriId": gider_kat_id,
-                    "aciklama": "Kapali donem",
+                    "kategoriId": 999_999,
+                    "aciklama": "Olmayan kategori",
                 },
             ],
         },
     )
-    assert kapali_paket.status_code == 409
+    assert hatali_paket.status_code == 404
 
     with test_db_session_fabrikasi() as db:
         assert (
@@ -418,8 +429,6 @@ def test_csv_atomik_ice_aktarma_basari_ve_hata_aninda_tam_geri_alma(
     govde = basarili.json()
     assert govde["eklenenAdet"] == 2
     assert govde["islemler"][0]["kaynak"] == "csv"
-    assert govde["islemler"][0]["eksiBakiyeUyari"] is True
-    assert govde["islemler"][1]["eksiBakiyeUyari"] is False
 
     yeniden = client.post(
         "/csv/ice-aktar",

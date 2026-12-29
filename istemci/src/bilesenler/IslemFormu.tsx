@@ -26,7 +26,7 @@ function bugununTarihi(): string {
 function hesapTuruEtiketi(tur: Hesap['tur']): string {
   if (tur === 'nakit') return 'Nakit';
   if (tur === 'banka') return 'Banka';
-  return 'Kredi Kartı';
+  return 'Kredi';
 }
 
 function kategoriTuruEtiketi(tur: KategoriTuru): string {
@@ -42,10 +42,7 @@ export function IslemFormu({
   onKaydet,
   onIptal,
 }: IslemFormuProps) {
-  const varsayilanHesap =
-    varsayilanTur === 'gelir'
-      ? (hesaplar.find((h) => h.tur !== 'kredi') ?? hesaplar[0])
-      : hesaplar[0];
+  const varsayilanHesap = hesaplar[0];
   const varsayilanKategori = varsayilanTur
     ? (kategoriler.find((k) => k.tur === varsayilanTur) ?? kategoriler[0])
     : kategoriler[0];

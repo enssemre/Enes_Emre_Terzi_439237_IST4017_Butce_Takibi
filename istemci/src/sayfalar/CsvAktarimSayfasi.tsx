@@ -27,7 +27,7 @@ const AZAMI_CSV_BOYUTU_BAYT = 2 * 1024 * 1024;
 function hesapTuruEtiketi(tur: Hesap['tur']): string {
   if (tur === 'nakit') return 'Nakit';
   if (tur === 'banka') return 'Banka';
-  return 'Kredi Kartı';
+  return 'Kredi';
 }
 
 function islemTuruEtiketi(tur: CsvOnizlemeSatiri['tur'], hamTur: string): string {
@@ -87,8 +87,8 @@ export function CsvAktarimSayfasi() {
     const denetleyici = new AbortController();
     setYukleniyor(true);
     Promise.all([
-      hesaplariGetir(token, 'aktif', denetleyici.signal),
-      kategorileriGetir(token, 'aktif', undefined, denetleyici.signal),
+      hesaplariGetir(token, denetleyici.signal),
+      kategorileriGetir(token, undefined, denetleyici.signal),
     ])
       .then(([hesapListesi, kategoriListesi]) => {
         setHesaplar(hesapListesi);
@@ -119,10 +119,6 @@ export function CsvAktarimSayfasi() {
     return () => denetleyici.abort();
   }, [token]);
 
-  const seciliHesap = useMemo(
-    () => hesaplar.find((h) => String(h.id) === hesapId) ?? null,
-    [hesapId, hesaplar],
-  );
   const giderKategorileri = useMemo(
     () => kategoriler.filter((k) => k.tur === 'gider'),
     [kategoriler],
@@ -198,10 +194,9 @@ export function CsvAktarimSayfasi() {
           varsayilanGiderKategoriId: varsayilanGiderId
             ? Number(varsayilanGiderId)
             : undefined,
-          varsayilanGelirKategoriId:
-            seciliHesap?.tur !== 'kredi' && varsayilanGelirId
-              ? Number(varsayilanGelirId)
-              : undefined,
+          varsayilanGelirKategoriId: varsayilanGelirId
+            ? Number(varsayilanGelirId)
+            : undefined,
         },
         token,
       );
@@ -354,7 +349,7 @@ export function CsvAktarimSayfasi() {
             </label>
 
             <label className="form-alani">
-              <span>Hedef Aktif Hesap</span>
+              <span>Hedef Hesap</span>
               <select
                 value={hesapId}
                 onChange={(e) => {
@@ -467,31 +462,21 @@ export function CsvAktarimSayfasi() {
                   </select>
                 </label>
 
-                {seciliHesap?.tur !== 'kredi' && (
-                  <label className="form-alani">
-                    <span>Varsayılan Gelir Kategorisi</span>
-                    <select
-                      value={varsayilanGelirId}
-                      onChange={(e) => setVarsayilanGelirId(e.target.value)}
-                    >
-                      <option value="">Seçilmedi</option>
-                      {gelirKategorileri.map((k) => (
-                        <option key={k.id} value={k.id}>
-                          {k.ad}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                <label className="form-alani">
+                  <span>Varsayılan Gelir Kategorisi</span>
+                  <select
+                    value={varsayilanGelirId}
+                    onChange={(e) => setVarsayilanGelirId(e.target.value)}
+                  >
+                    <option value="">Seçilmedi</option>
+                    {gelirKategorileri.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.ad}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-
-              {seciliHesap?.tur === 'kredi' && !turSutunu && (
-                <div className="bilgi-kutusu">
-                  Kredi kartı ekstresinde tür sütunu seçilmediğinde pozitif
-                  tutarlar <strong>gider (harcama)</strong> olarak yorumlanır;
-                  negatif veya iade satırları hatalı sayılır.
-                </div>
-              )}
 
               <div>
                 <button

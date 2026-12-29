@@ -75,8 +75,8 @@ export function TekrarlayanIslemlerSayfasi() {
         ] = await Promise.all([
           tekrarlayanlariGetir(token, durumFiltre, signal),
           vadesiGelenleriGetir(token, signal),
-          hesaplariGetir(token, 'aktif', signal),
-          kategorileriGetir(token, 'aktif', undefined, signal),
+          hesaplariGetir(token, signal),
+          kategorileriGetir(token, undefined, signal),
         ]);
         setSablonlar(sablonListesi);
         setVadesiGelenler(bekleyenListesi);
@@ -345,6 +345,13 @@ export function TekrarlayanIslemlerSayfasi() {
                         >
                           {s.aktifMi ? 'Aktif' : 'Duraklatıldı'}
                         </span>
+                        <span
+                          className={
+                            s.otomatikOlustur ? 'rozet rozet-bilgi' : 'rozet'
+                          }
+                        >
+                          {s.otomatikOlustur ? 'Otomatik' : 'Onaylı'}
+                        </span>
                       </div>
                       <strong
                         className={`tutar-hucresi ${
@@ -369,11 +376,6 @@ export function TekrarlayanIslemlerSayfasi() {
                         {kategoriTuruEtiketi(s.kategoriTuru)}
                       </span>
                       <span className="rozet">{s.kategoriAdi}</span>
-                      {s.kategoriArsivliMi && (
-                        <span className="rozet rozet-uyari">
-                          Arşivli Kategori
-                        </span>
-                      )}
                       <span className="bilgi">{s.hesapAdi}</span>
                       <span className="bilgi islem-tarih-hucresi">
                         Sıradaki Vade: {s.sonrakiTarih}
@@ -416,7 +418,6 @@ export function TekrarlayanIslemlerSayfasi() {
                           <button
                             type="button"
                             className="dugme-ikincil dugme-kucuk"
-                            disabled={s.kategoriArsivliMi}
                             onClick={() => duzenleSec(s)}
                           >
                             Düzenle / Kaynak Seç
@@ -424,10 +425,7 @@ export function TekrarlayanIslemlerSayfasi() {
                           <button
                             type="button"
                             className="dugme-ikincil dugme-kucuk"
-                            disabled={
-                              s.kategoriArsivliMi ||
-                              durumGuncelleniyorId !== null
-                            }
+                            disabled={durumGuncelleniyorId !== null}
                             onClick={() => void durumDegistir(s)}
                           >
                             {buDurumGuncelleniyor

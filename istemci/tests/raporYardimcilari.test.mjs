@@ -34,13 +34,12 @@ test('butceDurumuHesapla %80 turuncu ve %100 kirmizi esiklerini dogru uygular', 
   assert.equal(asildi.genislik, 100);
 });
 
-test('kategoriDagiliminiHesapla yalnizca gider ve kredi faizi paylarini hesaplar', () => {
+test('kategoriDagiliminiHesapla yalnizca gider paylarini hesaplar', () => {
   const ozet = kategoriDagiliminiHesapla([
     {
       kategoriId: 1,
       kategoriAdi: 'Maas',
       kategoriSilindiMi: false,
-      kategoriArsivliMi: false,
       tur: 'gelir',
       toplamKurus: 500_000,
     },
@@ -48,16 +47,14 @@ test('kategoriDagiliminiHesapla yalnizca gider ve kredi faizi paylarini hesaplar
       kategoriId: 2,
       kategoriAdi: 'Kira',
       kategoriSilindiMi: false,
-      kategoriArsivliMi: false,
       tur: 'gider',
       toplamKurus: 150_000,
     },
     {
-      kategoriId: null,
-      kategoriAdi: 'Kredi Faizi',
+      kategoriId: 3,
+      kategoriAdi: 'Market',
       kategoriSilindiMi: false,
-      kategoriArsivliMi: false,
-      tur: 'kredi_faizi',
+      tur: 'gider',
       toplamKurus: 50_000,
     },
   ]);
@@ -66,7 +63,7 @@ test('kategoriDagiliminiHesapla yalnizca gider ve kredi faizi paylarini hesaplar
   assert.equal(ozet.kalemler.length, 2);
   assert.equal(ozet.kalemler[0].kategoriAdi, 'Kira');
   assert.equal(ozet.kalemler[0].payYuzdesi, 75);
-  assert.equal(ozet.kalemler[1].kategoriAdi, 'Kredi Faizi');
+  assert.equal(ozet.kalemler[1].kategoriAdi, 'Market');
   assert.equal(ozet.kalemler[1].payYuzdesi, 25);
 
   const bos = kategoriDagiliminiHesapla([]);

@@ -51,7 +51,6 @@ def auth_kayit(
                 ad=veri.ilk_hesap.ad,
                 tur=veri.ilk_hesap.tur,
                 acilis_kurus=veri.ilk_hesap.acilis_kurus,
-                kredi_limiti_kurus=veri.ilk_hesap.kredi_limiti_kurus,
                 olusturma_zamani=simdi,
             )
             db.add(ilk_hesap)

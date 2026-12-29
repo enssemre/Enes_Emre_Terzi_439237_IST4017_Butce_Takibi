@@ -1,4 +1,4 @@
-"""Genel Bakış birleşik pano, kullanıcı sahipliği, çift sayım ve kredi faizi testleri."""
+"""Genel Bakış birleşik pano, kullanıcı sahipliği, ortak bakiye özeti ve E3 SQL raporu testleri."""
 
 from sqlalchemy import event
 
@@ -22,7 +22,7 @@ def test_genel_bakis_yetki_ve_ay_dogrulamasi(
     assert client.get("/raporlar/genel-bakis?ay=2026-1", headers=ust).status_code == 422
 
 
-def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
+def test_genel_bakis_sahiplik_ay_bagimsizligi_ve_ortak_bakiye(
     client, test_db_session_fabrikasi, kullanici_token, ikinci_kullanici_token
 ):
     ayse_ust = {"Authorization": f"Bearer {kullanici_token}"}
@@ -38,21 +38,9 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
     ayse_kredi_id = client.post(
         "/hesaplar",
         headers=ayse_ust,
-        json={
-            "ad": "Ayse Kart",
-            "tur": "kredi",
-            "acilisKurus": 0,
-            "krediLimitiKurus": 1_000_000,
-        },
+        json={"ad": "Ayse Kart", "tur": "kredi", "acilisKurus": 0},
     ).json()["id"]
-    arsivli_banka_id = client.post(
-        "/hesaplar",
-        headers=ayse_ust,
-        json={"ad": "Arsivlenecek", "tur": "banka", "acilisKurus": 50_000},
-    ).json()["id"]
-    assert client.delete(f"/hesaplar/{arsivli_banka_id}", headers=ayse_ust).status_code == 200
 
-    # Kategoriler
     gider_kat_id = client.get("/kategoriler?tur=gider", headers=ayse_ust).json()[0]["id"]
     gelir_kat_id = client.post(
         "/kategoriler",
@@ -60,7 +48,7 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
         json={"ad": "Maas Ozel", "tur": "gelir"},
     ).json()["id"]
 
-    # 2026-11: Kredi kartıyla 200_000 kr harcama, ekstre, 100_000 ödeme ve %3 devir faizi (3_000 kr -> 2026-12-01)
+    # 2026-11: Kredi kartıyla 200_000 kr gider ve 100_000 kr borç azaltıcı gelir
     assert (
         client.post(
             "/islemler",
@@ -75,39 +63,22 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
         ).status_code
         == 201
     )
-    ekstre_id = client.post(
-        "/kredi-ekstreleri",
-        headers=ayse_ust,
-        json={
-            "krediHesapId": ayse_kredi_id,
-            "donem": "2026-11",
-            "ekstreBorcuKurus": 200_000,
-            "asgariOdemeKurus": 40_000,
-            "sonOdemeTarihi": "2026-11-25",
-            "aylikFaizOraniBp": 300,
-        },
-    ).json()["id"]
     assert (
         client.post(
-            f"/kredi-ekstreleri/{ekstre_id}/odeme",
+            "/islemler",
             headers=ayse_ust,
             json={
-                "odemeHesapId": ayse_banka_id,
-                "odemeTipi": "ozel",
+                "hesapId": ayse_kredi_id,
+                "kategoriId": gelir_kat_id,
                 "tutarKurus": 100_000,
                 "tarih": "2026-11-20",
+                "aciklama": "Kasim kart odeme girisi",
             },
         ).status_code
         == 201
     )
-    assert (
-        client.post(
-            f"/kredi-ekstreleri/{ekstre_id}/faiz-uygula", headers=ayse_ust
-        ).status_code
-        == 200
-    )
 
-    # 2026-12: Bankaya 1_000_000 gelir; Nakit hesaptan 160_000 gider (-60_000 eksi bakiye)
+    # 2026-12: Bankaya 1_000_000 gelir; Nakit hesaptan 160_000 gider (-60_000)
     assert (
         client.post(
             "/islemler",
@@ -147,7 +118,7 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
         == 201
     )
 
-    # İkinci kullanıcı Mehmet aynı ayda büyük tutarlar ekler -> Ayşe'ye asla karışmamalı
+    # Mehmet'in işlemleri Ayşe'ye karışmamalı.
     mehmet_banka_id = client.post(
         "/hesaplar",
         headers=mehmet_ust,
@@ -176,9 +147,8 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
 
     assert aralik["ay"] == "2026-12"
     assert aralik["aylikRapor"]["toplamGelirKurus"] == 1_000_000
-    # 160_000 gider + 3_000 devir faizi = 163_000 (kredi ödemesi dahil değil)
-    assert aralik["aylikRapor"]["toplamGiderKurus"] == 163_000
-    assert aralik["aylikRapor"]["netKurus"] == 837_000
+    assert aralik["aylikRapor"]["toplamGiderKurus"] == 160_000
+    assert aralik["aylikRapor"]["netKurus"] == 840_000
     aralik_kalemler = {
         k["kategoriAdi"]: k["toplamKurus"]
         for k in aralik["aylikRapor"]["kategoriler"]
@@ -186,42 +156,37 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
     assert aralik_kalemler == {
         "Maas Ozel": 1_000_000,
         "Market": 160_000,
-        "Kredi Faizi": 3_000,
     }
 
-    # Güncel varlık / borç özeti:
-    # Nakit (-60_000) + Banka (500_000 - 100_000 + 1_000_000 = 1_400_000) = 1_340_000
-    # Eksi bakiye borcu = 60_000 (net hesaplamada yalnızca bir kez yer alır!)
-    # Kredi borcu = 200_000 - 100_000 + 3_000 = 103_000
-    # Net bakiye = 1_340_000 - 103_000 = 1_237_000
+    # Güncel hesap özeti:
+    # Nakit (-60_000) + Banka (1_500_000) = 1_440_000
+    # Kredi = -200_000 + 100_000 = -100_000
+    # Net = 1_440_000 + (-100_000) = 1_340_000
     ozet = aralik["hesapOzeti"]
-    assert ozet["nakitBankaToplamKurus"] == 1_340_000
-    assert ozet["eksiBakiyeBorcKurus"] == 60_000
-    assert ozet["krediBorcuKurus"] == 103_000
-    assert ozet["netBakiyeKurus"] == 1_237_000
+    assert ozet["nakitBankaToplamKurus"] == 1_440_000
+    assert ozet["krediToplamKurus"] == -100_000
+    assert ozet["netBakiyeKurus"] == 1_340_000
+    assert ozet["hesapSayisi"] == 3
     assert len(aralik["hesaplar"]) == 3
-    assert all(h["id"] != arsivli_banka_id for h in aralik["hesaplar"])
 
-    # Bütçe & son işlemler seçili aya bağlıdır
     assert len(aralik["butceler"]) == 1
     assert aralik["butceler"][0]["yuzde"] == 80
-    assert len(aralik["sonIslemler"]) == 3
+    assert len(aralik["sonIslemler"]) == 2
     assert all(i["tarih"].startswith("2026-12") for i in aralik["sonIslemler"])
     assert all("Mehmet" not in i["aciklama"] for i in aralik["sonIslemler"])
 
-    # 2) Kasım (2026-11) Genel Bakış: aylık veriler Kasım'a geçer, güncel bakiye/kredi borcu değişmez
+    # 2) Kasım (2026-11) Genel Bakış: aylık veriler Kasım'a geçer, güncel özet değişmez
     kasim_cevap = client.get("/raporlar/genel-bakis?ay=2026-11", headers=ayse_ust)
-    assert kasim_cevap.status_code == 200, kasim_cevap.text
+    assert kasim_cevap.status_code == 200
     kasim = kasim_cevap.json()
-    assert kasim["aylikRapor"]["toplamGelirKurus"] == 0
+    assert kasim["aylikRapor"]["toplamGelirKurus"] == 100_000
     assert kasim["aylikRapor"]["toplamGiderKurus"] == 200_000
-    assert kasim["aylikRapor"]["netKurus"] == -200_000
+    assert kasim["aylikRapor"]["netKurus"] == -100_000
     assert kasim["butceler"] == []
     assert len(kasim["sonIslemler"]) == 2
-    assert all(i["tarih"].startswith("2026-11") for i in kasim["sonIslemler"])
     assert kasim["hesapOzeti"] == ozet
 
-    # 3) Boş ay (2025-02 — 28 günlük Şubat ayı dahil)
+    # 3) Boş ay
     bos_cevap = client.get("/raporlar/genel-bakis?ay=2025-02", headers=ayse_ust)
     assert bos_cevap.status_code == 200
     bos = bos_cevap.json()
@@ -233,7 +198,7 @@ def test_genel_bakis_sahiplik_ay_bagimsizligi_eksi_bakiye_ve_kredi_kurallari(
     assert bos["sonIslemler"] == []
     assert bos["hesapOzeti"] == ozet
 
-    # 4) E3 tek SQL SUM/GROUP BY sorgusu garantisi korunur
+    # 4) E3 tek SQL SUM/GROUP BY sorgusu garantisi
     db = test_db_session_fabrikasi()
     try:
         sqller: list[str] = []

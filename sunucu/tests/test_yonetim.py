@@ -1,11 +1,8 @@
-"""Yönetici rolü yetki ayrımı, varsayılan kategori arşiv/geri yükleme ve gizlilik testleri."""
+"""Yönetici rolü yetki ayrımı, varsayılan kategori silme koruması ve anonim özet testleri."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-from sqlalchemy import select
-
-from app.orm_modeller import IslemDB, KategoriDB
-from app.servisler.arsiv_servisi import suresi_dolan_arsivleri_temizle
+from app.orm_modeller import KategoriDB
 
 
 def test_yonetim_rotalari_kimliksiz_401_kullanici_403_doner(
@@ -30,7 +27,7 @@ def test_yonetim_rotalari_kimliksiz_401_kullanici_403_doner(
     )
 
 
-def test_yonetici_varsayilan_kategori_arsiv_geri_yukleme_ve_gecmis_koruma(
+def test_yonetici_kullanilmis_varsayilan_kategori_silinemez_kullanilmayan_silinir(
     client, test_db_session_fabrikasi, tohum_kullanicilar, yonetici_token, kullanici_token
 ):
     _, ayse, _ = tohum_kullanicilar
@@ -94,77 +91,77 @@ def test_yonetici_varsayilan_kategori_arsiv_geri_yukleme_ve_gecmis_koruma(
     assert islem.status_code == 201
     islem_id = islem.json()["id"]
 
-    # Yönetici DELETE isteği kalıcı silmez; güvenli biçimde arşivler.
-    arsiv = client.delete(
+    # Kullanılmış varsayılan kategori silinemez (409); geçmiş işlem korunur.
+    sil_engelli = client.delete(
         f"/yonetim/kategoriler/{yeni_id}",
         headers=yonetici_ust,
     )
-    assert arsiv.status_code == 200
-    arsiv_veri = arsiv.json()
-    assert arsiv_veri["arsivlendiMi"] is True
-    assert arsiv_veri["arsivlenmeZamani"] is not None
+    assert sil_engelli.status_code == 409
 
-    # Arşivli varsayılan kategoriyle aynı ad/tür eklemek otomatik geri yükleme yapmaz -> 409.
-    ayni_ad = client.post(
-        "/yonetim/kategoriler",
-        headers=yonetici_ust,
-        json={"ad": "Kitap ve Egitim", "tur": "gider"},
-    )
-    assert ayni_ad.status_code == 409
-    assert "geri yükleyin" in ayni_ad.json()["detail"].lower()
-
-    # Arşivli varsayılan kategori yeni işlem/bütçede reddedilir (409).
-    yeni_islem_red = client.post(
-        "/islemler",
-        headers=ayse_ust,
-        json={
-            "hesapId": hesap_id,
-            "kategoriId": yeni_id,
-            "tutarKurus": 5_000,
-            "tarih": "2026-12-08",
-            "aciklama": "Engellenmeli",
-        },
-    )
-    assert yeni_islem_red.status_code == 409
-
-    # Geçmiş işlem görünür kalır.
     gecmis = client.get(f"/islemler/{islem_id}", headers=ayse_ust)
     assert gecmis.status_code == 200
     assert gecmis.json()["kategoriAdi"] == "Kitap ve Egitim"
-    assert gecmis.json()["kategoriArsivliMi"] is True
 
-    # Aradan 60 gün geçse bile otomatik temizlik varsayılan kategoriyi kalıcı silmez.
-    db = test_db_session_fabrikasi()
-    try:
-        sonuc = suresi_dolan_arsivleri_temizle(
-            db, simdi=datetime.now(timezone.utc) + timedelta(days=60)
-        )
-        assert sonuc["kategori"] == 0
-        assert db.get(KategoriDB, yeni_id) is not None
-        assert db.get(IslemDB, islem_id) is not None
-    finally:
-        db.close()
-
-    # Yönetici geri yükler -> yeniden işlem eklenebilir.
-    geri = client.post(
-        f"/yonetim/kategoriler/{yeni_id}/geri-yukle",
+    # Bütçede kullanılan varsayılan kategori de silinemez (409).
+    butceli_kat_id = client.post(
+        "/yonetim/kategoriler",
         headers=yonetici_ust,
+        json={"ad": "Spor Salonu", "tur": "gider"},
+    ).json()["id"]
+    assert (
+        client.post(
+            "/butceler",
+            headers=ayse_ust,
+            json={"kategoriId": butceli_kat_id, "ay": "2026-12", "sinirKurus": 60_000},
+        ).status_code
+        == 201
     )
-    assert geri.status_code == 200
-    assert geri.json()["arsivlendiMi"] is False
+    assert (
+        client.delete(
+            f"/yonetim/kategoriler/{butceli_kat_id}", headers=yonetici_ust
+        ).status_code
+        == 409
+    )
 
-    tekrar_islem = client.post(
-        "/islemler",
-        headers=ayse_ust,
-        json={
-            "hesapId": hesap_id,
-            "kategoriId": yeni_id,
-            "tutarKurus": 7_500,
-            "tarih": "2026-12-08",
-            "aciklama": "Geri yukleme sonrasi",
-        },
+    # Tekrarlayan işlem şablonunda kullanılan varsayılan kategori de silinemez (409).
+    sablon_kat_id = client.post(
+        "/yonetim/kategoriler",
+        headers=yonetici_ust,
+        json={"ad": "Abonelik", "tur": "gider"},
+    ).json()["id"]
+    assert (
+        client.post(
+            "/tekrarlayan-islemler",
+            headers=ayse_ust,
+            json={
+                "hesapId": hesap_id,
+                "kategoriId": sablon_kat_id,
+                "tutarKurus": 10_000,
+                "aciklama": "Muzik",
+                "baslangicTarihi": "2026-12-01",
+            },
+        ).status_code
+        == 201
     )
-    assert tekrar_islem.status_code == 201
+    assert (
+        client.delete(
+            f"/yonetim/kategoriler/{sablon_kat_id}", headers=yonetici_ust
+        ).status_code
+        == 409
+    )
+
+    # Hiç kullanılmamış varsayılan kategori silinebilir (204).
+    bos_kat_id = client.post(
+        "/yonetim/kategoriler",
+        headers=yonetici_ust,
+        json={"ad": "Gecici Varsayilan", "tur": "gider"},
+    ).json()["id"]
+    assert (
+        client.delete(
+            f"/yonetim/kategoriler/{bos_kat_id}", headers=yonetici_ust
+        ).status_code
+        == 204
+    )
 
     # Yönetici kullanıcıya ait özel kategoriye dokunamaz (404).
     assert (
@@ -187,6 +184,7 @@ def test_yonetici_varsayilan_kategori_arsiv_geri_yukleme_ve_gecmis_koruma(
     adlar = {k["ad"] for k in liste.json()}
     assert "Kisisel Hobi" not in adlar
     assert "Kitap ve Egitim" in adlar
+    assert "Gecici Varsayilan" not in adlar
 
 
 def test_yonetim_ozet_yalnizca_anonim_sayilar_doner(client, yonetici_token):

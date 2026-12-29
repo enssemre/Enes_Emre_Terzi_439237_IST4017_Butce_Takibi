@@ -34,7 +34,6 @@ export function Duzen() {
                 <Link to="/islemler">İşlemler</Link>
                 <Link to="/tekrarlayan-islemler">Tekrarlayanlar</Link>
                 <Link to="/hesaplar">Hesaplar</Link>
-                <Link to="/kredi-kartlari">Kredi Kartları</Link>
                 <Link to="/kategoriler">Kategoriler</Link>
                 <Link to="/butceler">Bütçeler</Link>
                 <Link to="/profil">Profil</Link>
@@ -82,14 +81,6 @@ export function Duzen() {
             className={konum.pathname.startsWith('/hesaplar') ? 'aktif' : ''}
           >
             Hesaplar
-          </Link>
-          <Link
-            to="/kredi-kartlari"
-            className={
-              konum.pathname.startsWith('/kredi-kartlari') ? 'aktif' : ''
-            }
-          >
-            Kartlar
           </Link>
           <Link
             to="/butceler"

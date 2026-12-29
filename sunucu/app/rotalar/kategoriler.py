@@ -1,8 +1,8 @@
-"""Kategori CRUD, 30 günlük kişisel arşiv, geri yükleme ve bağlı kayıt görüntüleme rotaları."""
+"""Kategori CRUD ve bağlı kayıt görüntüleme rotaları."""
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.bagimliliklar import kullanici_gerekli
@@ -13,7 +13,7 @@ from app.modeller import (
     KategoriOlusturGirdi,
 )
 from app.orm_modeller import KullaniciDB
-from app.servisler.kategori_servisi import KategoriDurumFiltresi, KategoriServisi
+from app.servisler.kategori_servisi import KategoriServisi
 from app.veritabani import get_db
 
 router = APIRouter(prefix="/kategoriler", tags=["kategoriler"])
@@ -28,11 +28,10 @@ def _kategori_servisi(
 
 @router.get("", response_model=list[KategoriCikti])
 def kategorileri_listele(
-    durum: KategoriDurumFiltresi = Query(default="aktif"),
     tur: Literal["gelir", "gider"] | None = Query(default=None),
     servis: KategoriServisi = Depends(_kategori_servisi),
 ) -> list[KategoriCikti]:
-    return servis.listele(durum=durum, tur=tur)
+    return servis.listele(tur=tur)
 
 
 @router.post("", response_model=KategoriCikti, status_code=status.HTTP_201_CREATED)
@@ -52,21 +51,14 @@ def kategori_guncelle(
     return servis.guncelle(kategori_id, veri)
 
 
-@router.delete("/{kategori_id}", response_model=KategoriCikti)
-def kategori_arsivle(
+@router.delete("/{kategori_id}", status_code=status.HTTP_204_NO_CONTENT)
+def kategori_sil(
     kategori_id: int,
     servis: KategoriServisi = Depends(_kategori_servisi),
-) -> KategoriCikti:
-    """Kişisel kategoriyi 30 gün arşivler; tamamlanmış işlemler korunur."""
-    return servis.arsivle(kategori_id)
-
-
-@router.post("/{kategori_id}/geri-yukle", response_model=KategoriCikti)
-def kategori_geri_yukle(
-    kategori_id: int,
-    servis: KategoriServisi = Depends(_kategori_servisi),
-) -> KategoriCikti:
-    return servis.geri_yukle(kategori_id)
+) -> Response:
+    """Kişisel kategoriyi siler; tamamlanmış işlemler kategori adı korunarak kalır."""
+    servis.sil(kategori_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{kategori_id}/bagli-kayitlar", response_model=KategoriBagliKayitOzetiCikti)

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Islem, IslemTuru } from '../tipler.ts';
+import type { Islem, IslemCiktiTuru } from '../tipler.ts';
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
 
 interface IslemListesiProps {
@@ -11,7 +11,7 @@ interface IslemListesiProps {
   onFiltreleriTemizle?: () => void;
 }
 
-function turEtiketi(tur: IslemTuru): string {
+function turEtiketi(tur: IslemCiktiTuru): string {
   switch (tur) {
     case 'gelir':
       return 'Gelir';
@@ -19,12 +19,10 @@ function turEtiketi(tur: IslemTuru): string {
       return 'Gider';
     case 'kredi_odemesi':
       return 'Kredi Ödemesi';
-    case 'kredi_faizi':
-      return 'Kredi Faizi';
   }
 }
 
-function turRozetSinifi(tur: IslemTuru): string {
+function turRozetSinifi(tur: IslemCiktiTuru): string {
   switch (tur) {
     case 'gelir':
       return 'rozet rozet-basari';
@@ -32,19 +30,17 @@ function turRozetSinifi(tur: IslemTuru): string {
       return 'rozet rozet-tehlike';
     case 'kredi_odemesi':
       return 'rozet rozet-bilgi';
-    case 'kredi_faizi':
-      return 'rozet rozet-uyari';
   }
 }
 
-function tutarSinifi(tur: IslemTuru): string {
+function tutarSinifi(tur: IslemCiktiTuru): string {
   if (tur === 'gelir') return 'metin-basari';
   if (tur === 'kredi_odemesi') return 'metin-ikincil';
   return 'metin-tehlike';
 }
 
-function duzenlenebilirMi(tur: IslemTuru): boolean {
-  return tur !== 'kredi_odemesi' && tur !== 'kredi_faizi';
+function duzenlenebilirMi(tur: IslemCiktiTuru): boolean {
+  return tur !== 'kredi_odemesi';
 }
 
 export function IslemListesi({
@@ -89,7 +85,9 @@ export function IslemListesi({
 
   function eylemHucreRender(islem: Islem) {
     if (!duzenlenebilirMi(islem.tur)) {
-      return <span className="bilgi islem-kilit-notu">Kredi kaydı</span>;
+      return (
+        <span className="bilgi islem-kilit-notu">Geçmiş kredi ödemesi</span>
+      );
     }
 
     const buSatirSiliniyor = siliniyorId === islem.id;
@@ -143,29 +141,6 @@ export function IslemListesi({
     );
   }
 
-  function uyariRozetleri(islem: Islem) {
-    if (
-      !islem.kategoriArsivliMi &&
-      !islem.eksiBakiyeUyari &&
-      !islem.asgariAltiUyari
-    ) {
-      return null;
-    }
-    return (
-      <div className="islem-uyari-satiri">
-        {islem.kategoriArsivliMi && (
-          <span className="rozet rozet-uyari">Arşivli Kategori</span>
-        )}
-        {islem.eksiBakiyeUyari && (
-          <span className="rozet rozet-tehlike">Eksi Bakiye</span>
-        )}
-        {islem.asgariAltiUyari && (
-          <span className="rozet rozet-uyari">Asgari Altı Ödeme</span>
-        )}
-      </div>
-    );
-  }
-
   return (
     <>
       <div className="islem-tablo-kapsayici">
@@ -191,15 +166,11 @@ export function IslemListesi({
                       <span className="bilgi">Açıklama yok</span>
                     )}
                   </div>
-                  {uyariRozetleri(islem)}
                 </td>
                 <td>
-                  {islem.tur === 'kredi_faizi' &&
-                  islem.kategoriAdi === 'Kredi Faizi' ? (
-                    <span className="bilgi">Dönem faizi</span>
-                  ) : islem.tur === 'kredi_odemesi' &&
-                    islem.kategoriAdi === 'Kredi Ödemesi' ? (
-                    <span className="bilgi">Kart borcu ödemesi</span>
+                  {islem.tur === 'kredi_odemesi' &&
+                  islem.kategoriAdi === 'Kredi Ödemesi' ? (
+                    <span className="bilgi">Geçmiş ödeme</span>
                   ) : (
                     <span
                       className={
@@ -261,8 +232,6 @@ export function IslemListesi({
               )}
               <span className="bilgi">{islem.hesapAdi}</span>
             </div>
-
-            {uyariRozetleri(islem)}
 
             <div className="islem-mobil-alt">{eylemHucreRender(islem)}</div>
           </article>

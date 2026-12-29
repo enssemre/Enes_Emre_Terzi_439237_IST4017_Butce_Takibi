@@ -1,8 +1,7 @@
 """Tek komutluk (`python -m app.tohum`) başlangıç verisi yükleyicisi.
 
 PDF O9 gereği her rolden en az bir hesap (`yonetici` ve `kullanici`), varsayılan
-kategoriler (ayrı `"Kredi Faizi"` gider kalemi dahil) ve örnek finans verileri
-idempotent biçimde yüklenir.
+kategoriler ve örnek finans verileri idempotent biçimde yüklenir.
 """
 
 from datetime import datetime, timezone
@@ -29,7 +28,6 @@ VARSAYILAN_KATEGORILER: list[tuple[str, str]] = [
     ("Faturalar", "gider"),
     ("Saglik", "gider"),
     ("Eglence", "gider"),
-    ("Kredi Faizi", "gider"),
     ("Maas", "gelir"),
     ("Burs", "gelir"),
     ("Ek Gelir", "gelir"),
@@ -101,7 +99,6 @@ def _hesap_getir_veya_ekle(
     ad: str,
     tur: str,
     acilis_kurus: int,
-    kredi_limiti_kurus: int | None = None,
 ) -> tuple[HesapDB, bool]:
     mevcut = db.execute(
         select(HesapDB).where(
@@ -118,7 +115,6 @@ def _hesap_getir_veya_ekle(
         ad=ad,
         tur=tur,
         acilis_kurus=acilis_kurus,
-        kredi_limiti_kurus=kredi_limiti_kurus,
         olusturma_zamani=_simdi_iso(),
     )
     db.add(yeni)
@@ -188,7 +184,6 @@ def tohum_yukle(db: Session) -> dict[str, int]:
         ad="Bonus Kart",
         tur="kredi",
         acilis_kurus=0,
-        kredi_limiti_kurus=2_000_000,
     )
     mehmet_nakit, m_nakit_eklendi = _hesap_getir_veya_ekle(
         db, kullanici_id=mehmet.id, ad="Nakit", tur="nakit", acilis_kurus=80_000

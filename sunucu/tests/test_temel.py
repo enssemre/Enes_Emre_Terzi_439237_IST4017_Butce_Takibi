@@ -13,7 +13,6 @@ from app.orm_modeller import (
     HesapDB,
     IslemDB,
     KategoriDB,
-    KrediEkstresiDB,
     KullaniciDB,
     TekrarlayanIslemDB,
 )
@@ -55,7 +54,6 @@ def test_tum_tablolar_ve_foreign_keys_etkin(db_oturumu):
         "kategoriler",
         "islemler",
         "butceler",
-        "kredi_ekstreleri",
         "tekrarlayan_islemler",
         "tekrarlayan_donem_kayitlari",
     }
@@ -91,50 +89,6 @@ def test_butce_bilesik_unique_constraint(db_oturumu):
             kategori_id=kategori.id,
             ay="2026-12",
             sinir_kurus=150_000,
-            olusturma_zamani=_simdi(),
-        )
-    )
-    with pytest.raises(IntegrityError):
-        db_oturumu.commit()
-    db_oturumu.rollback()
-
-
-def test_kredi_ekstresi_donem_unique_constraint(db_oturumu):
-    kullanici = _ornek_kullanici_ekle(db_oturumu, "kredi_kullanici")
-    hesap = HesapDB(
-        kullanici_id=kullanici.id,
-        ad="Kartim",
-        tur="kredi",
-        acilis_kurus=0,
-        kredi_limiti_kurus=1_000_000,
-        olusturma_zamani=_simdi(),
-    )
-    db_oturumu.add(hesap)
-    db_oturumu.flush()
-
-    db_oturumu.add(
-        KrediEkstresiDB(
-            kullanici_id=kullanici.id,
-            kredi_hesap_id=hesap.id,
-            donem="2026-12",
-            ekstre_borcu_kurus=200_000,
-            asgari_odeme_kurus=40_000,
-            son_odeme_tarihi="2026-12-20",
-            aylik_faiz_orani_bp=350,
-            olusturma_zamani=_simdi(),
-        )
-    )
-    db_oturumu.commit()
-
-    db_oturumu.add(
-        KrediEkstresiDB(
-            kullanici_id=kullanici.id,
-            kredi_hesap_id=hesap.id,
-            donem="2026-12",
-            ekstre_borcu_kurus=210_000,
-            asgari_odeme_kurus=42_000,
-            son_odeme_tarihi="2026-12-20",
-            aylik_faiz_orani_bp=350,
             olusturma_zamani=_simdi(),
         )
     )
@@ -308,7 +262,7 @@ def test_sifre_ozetleme_ve_jwt_token_uretimi(db_oturumu):
 def test_tohum_yukle_ve_idempotency(db_oturumu):
     ilk = tohum_yukle(db_oturumu)
     assert ilk["kullanici"] == 3
-    assert ilk["kategori"] >= 10
+    assert ilk["kategori"] == 9
     assert ilk["hesap"] == 4
     assert ilk["islem"] == 4
     assert ilk["butce"] == 1

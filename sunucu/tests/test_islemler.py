@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from app.orm_modeller import KategoriDB
 
 
-def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
+def test_islem_crud_tur_belirleme_ve_kredi_gelir_gider(
     client, test_db_session_fabrikasi, kullanici_token
 ):
     ust = {"Authorization": f"Bearer {kullanici_token}"}
@@ -35,20 +35,27 @@ def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
         "id"
     ]
 
-    # Kredi kartına gelir kategorisiyle işlem açılamaz (422).
+    # Kredi hesabına gelir kaydedilmesi borcu azaltır (bakiyeyi 0'a yaklaştırır).
+    kart_gelir_baslangic = client.post(
+        "/islemler",
+        headers=ust,
+        json={
+            "hesapId": kredi_id,
+            "kategoriId": gelir_kat_id,
+            "tutarKurus": 10_000,
+            "tarih": "2026-12-08",
+            "aciklama": "Kart odeme/iade girisi",
+        },
+    )
+    assert kart_gelir_baslangic.status_code == 201
+    assert kart_gelir_baslangic.json()["tur"] == "gelir"
+    kredi_ara = client.get(f"/hesaplar/{kredi_id}", headers=ust).json()
+    assert kredi_ara["guncelBakiyeKurus"] == 10_000
     assert (
-        client.post(
-            "/islemler",
-            headers=ust,
-            json={
-                "hesapId": kredi_id,
-                "kategoriId": gelir_kat_id,
-                "tutarKurus": 10_000,
-                "tarih": "2026-12-08",
-                "aciklama": "Hatali",
-            },
+        client.delete(
+            f"/islemler/{kart_gelir_baslangic.json()['id']}", headers=ust
         ).status_code
-        == 422
+        == 204
     )
 
     # Sıfır veya taşan tutar reddedilir (422).
@@ -79,7 +86,7 @@ def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
         == 422
     )
 
-    # Nakit bakiyeyi (100_000) aşan gider eksi bakiye uyarısıyla kaydedilir.
+    # Nakit bakiyeyi (100_000) aşan gider ortak bakiye formülüyle kaydedilir.
     gider = client.post(
         "/islemler",
         headers=ust,
@@ -93,9 +100,12 @@ def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
     )
     assert gider.status_code == 201
     assert gider.json()["tur"] == "gider"
-    assert gider.json()["eksiBakiyeUyari"] is True
+    assert (
+        client.get(f"/hesaplar/{nakit_id}", headers=ust).json()["guncelBakiyeKurus"]
+        == -20_000
+    )
 
-    # Kredi kartı gideri kart borcunu artırır.
+    # Kredi kartı gideri bakiyeyi negatif yönde azaltır (borcu artırır).
     kart_gider = client.post(
         "/islemler",
         headers=ust,
@@ -109,7 +119,29 @@ def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
     )
     assert kart_gider.status_code == 201
     kredi_detay = client.get(f"/hesaplar/{kredi_id}", headers=ust).json()
-    assert kredi_detay["borcKurus"] == 45_000
+    assert kredi_detay["guncelBakiyeKurus"] == -45_000
+
+    # Kredi kartı geliri borcu azaltır (-45_000 + 15_000 = -30_000).
+    kart_gelir = client.post(
+        "/islemler",
+        headers=ust,
+        json={
+            "hesapId": kredi_id,
+            "kategoriId": gelir_kat_id,
+            "tutarKurus": 15_000,
+            "tarih": "2026-12-10",
+            "aciklama": "Kart borc azaltma",
+        },
+    )
+    assert kart_gelir.status_code == 201
+    assert (
+        client.get(f"/hesaplar/{kredi_id}", headers=ust).json()["guncelBakiyeKurus"]
+        == -30_000
+    )
+    assert (
+        client.delete(f"/islemler/{kart_gelir.json()['id']}", headers=ust).status_code
+        == 204
+    )
 
     # Güncelleme ve silme.
     guncelle = client.put(
@@ -125,14 +157,14 @@ def test_islem_crud_tur_belirleme_kredi_ve_eksi_bakiye(
     )
     assert guncelle.status_code == 200
     assert (
-        client.get(f"/hesaplar/{kredi_id}", headers=ust).json()["borcKurus"]
-        == 30_000
+        client.get(f"/hesaplar/{kredi_id}", headers=ust).json()["guncelBakiyeKurus"]
+        == -30_000
     )
 
     sil = client.delete(f"/islemler/{kart_gider.json()['id']}", headers=ust)
     assert sil.status_code == 204
     assert (
-        client.get(f"/hesaplar/{kredi_id}", headers=ust).json()["borcKurus"]
+        client.get(f"/hesaplar/{kredi_id}", headers=ust).json()["guncelBakiyeKurus"]
         == 0
     )
 

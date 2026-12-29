@@ -1,13 +1,12 @@
 """Yönetici servisi — yalnızca varsayılan kategoriler ve anonim özetler.
 
 Gizlilik kararı gereği yönetici kullanıcıların kişisel hesaplarını, işlemlerini,
-bakiyelerini veya kimlik ayrıntılarını kesinlikle görüntüleyemez. Varsayılan
-kategoriler tüm kullanıcılarla paylaşıldığı için kalıcı olarak silinmez;
-yalnızca arşivlenir ve geri yüklenir.
+bakiyelerini veya kimlik ayrıntılarını kesinlikle görüntüleyemez. Herhangi bir
+işlem, bütçe veya tekrarlayan şablonda kullanılan varsayılan kategoriler
+geçmiş kullanıcı verisini korumak için silinemez (`409 Conflict`).
 """
 
 from datetime import datetime, timezone
-from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
@@ -28,8 +27,6 @@ from app.orm_modeller import (
     TekrarlayanIslemDB,
 )
 
-VarsayilanKategoriDurumu = Literal["tumu", "aktif", "arsiv"]
-
 
 def _simdi_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -41,20 +38,12 @@ class YonetimServisi:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def varsayilan_kategorileri_listele(
-        self, durum: VarsayilanKategoriDurumu = "tumu"
-    ) -> list[VarsayilanKategoriCikti]:
-        stmt = select(KategoriDB).where(KategoriDB.kullanici_id.is_(None))
-        if durum == "aktif":
-            stmt = stmt.where(KategoriDB.arsivlendi_mi.is_(False))
-        elif durum == "arsiv":
-            stmt = stmt.where(KategoriDB.arsivlendi_mi.is_(True))
-
+    def varsayilan_kategorileri_listele(self) -> list[VarsayilanKategoriCikti]:
         satirlar = (
             self.db.execute(
-                stmt.order_by(
-                    KategoriDB.arsivlendi_mi, KategoriDB.tur, KategoriDB.ad
-                )
+                select(KategoriDB)
+                .where(KategoriDB.kullanici_id.is_(None))
+                .order_by(KategoriDB.tur, KategoriDB.ad)
             )
             .scalars()
             .all()
@@ -67,8 +56,6 @@ class YonetimServisi:
     def varsayilan_kategori_ekle(
         self, veri: VarsayilanKategoriGirdi
     ) -> VarsayilanKategoriCikti:
-        # Arşivlenmiş varsayılan kategoriyle aynı ad/tür geldiğinde otomatik geri
-        # yükleme yapılmaz; yöneticiye 409 ile arşivden geri yüklemesi bildirilir.
         mevcut = self.db.execute(
             select(KategoriDB).where(
                 KategoriDB.kullanici_id.is_(None),
@@ -77,11 +64,6 @@ class YonetimServisi:
             )
         ).scalar_one_or_none()
         if mevcut is not None:
-            if mevcut.arsivlendi_mi:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Bu ad ve türde arşivlenmiş bir varsayılan kategori var; yeniden eklemek yerine arşivden geri yükleyin",
-                )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Bu ad ve türde varsayılan kategori zaten var",
@@ -124,11 +106,6 @@ class YonetimServisi:
         self, kategori_id: int, veri: VarsayilanKategoriGirdi
     ) -> VarsayilanKategoriCikti:
         kategori = self._varsayilan_kategori_getir(kategori_id)
-        if kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş varsayılan kategori düzenlenemez, önce geri yükleyin",
-            )
         if kategori.tur != veri.tur:
             bagli_butce = self.db.scalar(
                 select(ButceDB.id)
@@ -140,21 +117,6 @@ class YonetimServisi:
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Bağlı bütçesi bulunan varsayılan kategorinin türü değiştirilemez",
                 )
-            if veri.tur == "gelir":
-                kredi_tekrarlayan = self.db.scalar(
-                    select(TekrarlayanIslemDB.id)
-                    .join(HesapDB, HesapDB.id == TekrarlayanIslemDB.hesap_id)
-                    .where(
-                        TekrarlayanIslemDB.kategori_id == kategori.id,
-                        HesapDB.tur == "kredi",
-                    )
-                    .limit(1)
-                )
-                if kredi_tekrarlayan is not None:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="Kredi kartına bağlı tekrarlayan işlem şablonu bulunan varsayılan kategorinin türü gelire çevrilemez",
-                    )
         eski_ad = kategori.ad
         kategori.ad = veri.ad
         kategori.tur = veri.tur
@@ -178,39 +140,29 @@ class YonetimServisi:
         self.db.refresh(kategori)
         return VarsayilanKategoriCikti.model_validate(kategori, from_attributes=True)
 
-    def varsayilan_kategori_arsivle(
-        self, kategori_id: int
-    ) -> VarsayilanKategoriCikti:
-        """Varsayılan kategoriyi geçmiş kullanıcı verisini korumak için arşivler."""
+    def varsayilan_kategori_sil(self, kategori_id: int) -> None:
+        """Kullanılmayan varsayılan kategoriyi siler; kullanımda ise 409 döner."""
         kategori = self._varsayilan_kategori_getir(kategori_id)
-        if kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Bu varsayılan kategori zaten arşivlenmiş",
-            )
-        kategori.arsivlendi_mi = True
-        kategori.arsivlenme_zamani = _simdi_iso()
-        kategori.kalici_silme_zamani = None
-        self.db.commit()
-        self.db.refresh(kategori)
-        return VarsayilanKategoriCikti.model_validate(kategori, from_attributes=True)
 
-    def varsayilan_kategori_geri_yukle(
-        self, kategori_id: int
-    ) -> VarsayilanKategoriCikti:
-        """Arşivlenmiş varsayılan kategoriyi yeniden kullanıma açar."""
-        kategori = self._varsayilan_kategori_getir(kategori_id)
-        if not kategori.arsivlendi_mi:
+        islemde_var = self.db.scalar(
+            select(IslemDB.id).where(IslemDB.kategori_id == kategori.id).limit(1)
+        )
+        butcede_var = self.db.scalar(
+            select(ButceDB.id).where(ButceDB.kategori_id == kategori.id).limit(1)
+        )
+        tekrarda_var = self.db.scalar(
+            select(TekrarlayanIslemDB.id)
+            .where(TekrarlayanIslemDB.kategori_id == kategori.id)
+            .limit(1)
+        )
+        if islemde_var is not None or butcede_var is not None or tekrarda_var is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Bu varsayılan kategori zaten aktif durumda",
+                detail="Kullanımda olan varsayılan kategori silinemez",
             )
-        kategori.arsivlendi_mi = False
-        kategori.arsivlenme_zamani = None
-        kategori.kalici_silme_zamani = None
+
+        self.db.delete(kategori)
         self.db.commit()
-        self.db.refresh(kategori)
-        return VarsayilanKategoriCikti.model_validate(kategori, from_attributes=True)
 
     def anonim_ozet_getir(self) -> YonetimOzetiCikti:
         """Yalnızca toplulaştırılmış sayısal özetleri döner; kişisel veri içermez."""
@@ -237,10 +189,7 @@ class YonetimServisi:
             self.db.scalar(
                 select(func.count())
                 .select_from(KategoriDB)
-                .where(
-                    KategoriDB.kullanici_id.is_(None),
-                    KategoriDB.arsivlendi_mi.is_(False),
-                )
+                .where(KategoriDB.kullanici_id.is_(None))
             )
             or 0
         )

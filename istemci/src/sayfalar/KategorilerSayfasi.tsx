@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiHatasi } from '../api/istemci.ts';
 import {
-  kategoriArsivle,
   kategoriBagliKayitlariGetir,
-  kategoriGeriYukle,
   kategoriGuncelle,
   kategoriOlustur,
+  kategoriSil,
   kategorileriGetir,
 } from '../api/kategoriler.ts';
 import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
@@ -20,23 +19,15 @@ import type {
 } from '../tipler.ts';
 import { tlBicimle } from '../yardimcilar/paraFormat.ts';
 
-function kalanArsivGunu(kaliciSilmeZamani: string): number {
-  const hedefMs = Date.parse(kaliciSilmeZamani);
-  if (Number.isNaN(hedefMs)) return 0;
-  const farkGun = Math.ceil((hedefMs - Date.now()) / (1000 * 60 * 60 * 24));
-  return Math.max(0, farkGun);
-}
-
 export function KategorilerSayfasi() {
   const { token } = useOturum();
 
   const [turSekmesi, setTurSekmesi] = useState<KategoriTuru>('gider');
-  const [durumSekmesi, setDurumSekmesi] = useState<'aktif' | 'arsiv'>('aktif');
   const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [islemSuruyorId, setIslemSuruyorId] = useState<number | null>(null);
-  const [arsivOnayId, setArsivOnayId] = useState<number | null>(null);
+  const [silmeOnayId, setSilmeOnayId] = useState<number | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [bilgi, setBilgi] = useState<string | null>(null);
   const [duzenlenen, setDuzenlenen] = useState<Kategori | null>(null);
@@ -60,12 +51,7 @@ export function KategorilerSayfasi() {
       if (!token) return;
       setYukleniyor(true);
       try {
-        const veri = await kategorileriGetir(
-          token,
-          durumSekmesi,
-          undefined,
-          signal,
-        );
+        const veri = await kategorileriGetir(token, undefined, signal);
         setKategoriler(veri);
         setHata(null);
       } catch (err: unknown) {
@@ -77,7 +63,7 @@ export function KategorilerSayfasi() {
         setYukleniyor(false);
       }
     },
-    [durumSekmesi, token],
+    [token],
   );
 
   useEffect(() => {
@@ -116,40 +102,23 @@ export function KategorilerSayfasi() {
     }
   }
 
-  async function arsivleIslem(kategoriId: number) {
+  async function silIslem(kategoriId: number) {
     if (!token || islemSuruyorId !== null) return;
     setHata(null);
     setBilgi(null);
     setIslemSuruyorId(kategoriId);
     try {
-      await kategoriArsivle(kategoriId, token);
-      setArsivOnayId(null);
+      await kategoriSil(kategoriId, token);
+      setSilmeOnayId(null);
       if (duzenlenen?.id === kategoriId) setDuzenlenen(null);
+      if (bagliOzet?.kategori.id === kategoriId) setBagliOzet(null);
       setBilgi(
-        'Kategori 30 gün arşive alındı. Tamamlanmış işlemleriniz korunur; süre dolduğunda bütçe ve tekrarlayan kurallar silinir.',
+        'Kişisel kategori silindi; tamamlanmış işlemleriniz kategori adıyla korunmaya devam eder.',
       );
       await listeyiYukle();
     } catch (err: unknown) {
       setHata(
-        err instanceof ApiHatasi ? err.message : 'Kategori arşivlenemedi.',
-      );
-    } finally {
-      setIslemSuruyorId(null);
-    }
-  }
-
-  async function geriYukleIslem(kategoriId: number) {
-    if (!token || islemSuruyorId !== null) return;
-    setHata(null);
-    setBilgi(null);
-    setIslemSuruyorId(kategoriId);
-    try {
-      await kategoriGeriYukle(kategoriId, token);
-      setBilgi('Kategori 30 günlük arşivden geri yüklendi.');
-      await listeyiYukle();
-    } catch (err: unknown) {
-      setHata(
-        err instanceof ApiHatasi ? err.message : 'Kategori geri yüklenemedi.',
+        err instanceof ApiHatasi ? err.message : 'Kategori silinemedi.',
       );
     } finally {
       setIslemSuruyorId(null);
@@ -170,7 +139,7 @@ export function KategorilerSayfasi() {
   }
 
   function duzenleSec(kat: Kategori) {
-    setArsivOnayId(null);
+    setSilmeOnayId(null);
     setDuzenlenen(kat);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -185,8 +154,8 @@ export function KategorilerSayfasi() {
             </div>
             <p className="bilgi">
               Varsayılan ve kişisel kategorilerinizi gider ve gelir olarak ayrı
-              sekmelerde yönetebilirsiniz. Arşivlenen kişisel kategoriler 30 gün
-              boyunca geri yüklenebilir; tamamlanmış işlemleriniz korunur.
+              sekmelerde yönetebilirsiniz. Kişisel bir kategori silindiğinde
+              tamamlanmış işlemleriniz kategori adıyla korunur.
             </p>
           </div>
         </div>
@@ -226,7 +195,7 @@ export function KategorilerSayfasi() {
                   turSekmesi === 'gider' ? 'aktif' : ''
                 }`}
                 onClick={() => {
-                  setArsivOnayId(null);
+                  setSilmeOnayId(null);
                   setTurSekmesi('gider');
                 }}
               >
@@ -240,46 +209,11 @@ export function KategorilerSayfasi() {
                   turSekmesi === 'gelir' ? 'aktif' : ''
                 }`}
                 onClick={() => {
-                  setArsivOnayId(null);
+                  setSilmeOnayId(null);
                   setTurSekmesi('gelir');
                 }}
               >
                 Gelir ({gelirKategorileri.length})
-              </button>
-            </div>
-
-            <div
-              className="eylem-grubu"
-              role="group"
-              aria-label="Kategori arşiv görünümü"
-            >
-              <button
-                type="button"
-                className={
-                  durumSekmesi === 'aktif'
-                    ? 'dugme-ana dugme-kucuk'
-                    : 'dugme-ikincil dugme-kucuk'
-                }
-                onClick={() => {
-                  setArsivOnayId(null);
-                  setDurumSekmesi('aktif');
-                }}
-              >
-                Aktif
-              </button>
-              <button
-                type="button"
-                className={
-                  durumSekmesi === 'arsiv'
-                    ? 'dugme-ana dugme-kucuk'
-                    : 'dugme-ikincil dugme-kucuk'
-                }
-                onClick={() => {
-                  setArsivOnayId(null);
-                  setDurumSekmesi('arsiv');
-                }}
-              >
-                30 Günlük Kişisel Arşiv
               </button>
             </div>
           </div>
@@ -289,30 +223,23 @@ export function KategorilerSayfasi() {
           ) : gorunenKategoriler.length === 0 ? (
             <div className="bos-durum-kutusu" role="status">
               <p className="bilgi">
-                {durumSekmesi === 'aktif'
-                  ? `Bu sekmede aktif ${turSekmesi === 'gider' ? 'gider' : 'gelir'} kategorisi bulunmuyor.`
-                  : `Arşivlenmiş kişisel ${turSekmesi === 'gider' ? 'gider' : 'gelir'} kategoriniz yok.`}
+                Bu sekmede{' '}
+                {turSekmesi === 'gider' ? 'gider' : 'gelir'} kategorisi
+                bulunmuyor.
               </p>
             </div>
           ) : (
             <ul className="tekrarlayan-kart-listesi">
               {gorunenKategoriler.map((kat) => {
-                const kisiselArsivli =
-                  !kat.varsayilanMi &&
-                  kat.arsivlendiMi &&
-                  Boolean(kat.kaliciSilmeZamani);
-                const kalanGun = kisiselArsivli
-                  ? kalanArsivGunu(kat.kaliciSilmeZamani as string)
-                  : null;
-                const onayAcik = arsivOnayId === kat.id;
+                const onayAcik = silmeOnayId === kat.id;
                 const buKategoriIsleniyor = islemSuruyorId === kat.id;
 
                 return (
                   <li
                     key={kat.id}
                     className={`kategori-satir-karti ${
-                      kat.arsivlendiMi ? 'hesap-arsivli' : ''
-                    } ${duzenlenen?.id === kat.id ? 'hesap-secili' : ''}`}
+                      duzenlenen?.id === kat.id ? 'hesap-secili' : ''
+                    }`}
                   >
                     <div className="kategori-satir-ust">
                       <div className="tekrarlayan-oge-baslik-grubu">
@@ -344,7 +271,7 @@ export function KategorilerSayfasi() {
                         >
                           Bağlı Kayıtlar
                         </button>
-                        {!kat.varsayilanMi && !kat.arsivlendiMi && (
+                        {!kat.varsayilanMi && (
                           <>
                             <button
                               type="button"
@@ -358,67 +285,42 @@ export function KategorilerSayfasi() {
                               type="button"
                               className="dugme-tehlike dugme-kucuk"
                               disabled={islemSuruyorId !== null}
-                              onClick={() => setArsivOnayId(kat.id)}
+                              onClick={() => setSilmeOnayId(kat.id)}
                             >
-                              Arşive Al
+                              Sil
                             </button>
                           </>
                         )}
-                        {!kat.varsayilanMi && kat.arsivlendiMi && (
-                          <button
-                            type="button"
-                            className="dugme-ana dugme-kucuk"
-                            disabled={islemSuruyorId !== null}
-                            onClick={() => void geriYukleIslem(kat.id)}
-                          >
-                            {buKategoriIsleniyor
-                              ? 'Geri Yükleniyor…'
-                              : 'Geri Yükle'}
-                          </button>
-                        )}
                       </div>
                     </div>
-
-                    {kisiselArsivli && kat.kaliciSilmeZamani && (
-                      <p className="bilgi kategori-arsiv-bilgi">
-                        <span className="rozet rozet-uyari">
-                          30 Günlük Arşiv · {kalanGun} gün kaldı
-                        </span>{' '}
-                        Kalıcı silme:{' '}
-                        <strong>{kat.kaliciSilmeZamani.slice(0, 10)}</strong> —
-                        Tamamlanmış işlemleriniz korunur.
-                      </p>
-                    )}
 
                     {onayAcik && (
                       <div
                         className="onay-kutusu"
                         role="group"
-                        aria-label="Kategori arşivleme onayı"
+                        aria-label="Kategori silme onayı"
                       >
                         <p>
-                          <strong>{kat.ad}</strong> kategorisi 30 gün arşive
-                          alınacak. Süre sonunda bütçeler ve tekrarlayan
-                          şablonlar silinir; tamamlanmış işlemleriniz{' '}
-                          <strong>Silinmiş kategori: {kat.ad}</strong>{' '}
-                          etiketiyle korunur.
+                          <strong>{kat.ad}</strong> kategorisi silinecek; bağlı
+                          bütçeler ve tekrarlayan şablonlar kaldırılacak.
+                          Tamamlanmış işlemleriniz{' '}
+                          <strong>Silinmiş kategori: {kat.ad}</strong> etiketiyle
+                          korunur.
                         </p>
                         <div className="eylem-grubu">
                           <button
                             type="button"
                             className="dugme-tehlike dugme-kucuk"
                             disabled={islemSuruyorId !== null}
-                            onClick={() => void arsivleIslem(kat.id)}
+                            onClick={() => void silIslem(kat.id)}
                           >
-                            {buKategoriIsleniyor
-                              ? 'Arşivleniyor…'
-                              : 'Arşive Almayı Onayla'}
+                            {buKategoriIsleniyor ? 'Siliniyor…' : 'Evet, Sil'}
                           </button>
                           <button
                             type="button"
                             className="dugme-ikincil dugme-kucuk"
                             disabled={buKategoriIsleniyor}
-                            onClick={() => setArsivOnayId(null)}
+                            onClick={() => setSilmeOnayId(null)}
                           >
                             Vazgeç
                           </button>
@@ -457,7 +359,7 @@ export function KategorilerSayfasi() {
         <section className="kart">
           <div className="tekrarlayan-kart-ust">
             <h2 className="tekrarlayan-kart-baslik">
-              Bağlı Kayıtlar (Salt-Okunur): {bagliOzet.kategori.ad}
+              Bağlı Kayıtlar: {bagliOzet.kategori.ad}
             </h2>
             <button
               type="button"

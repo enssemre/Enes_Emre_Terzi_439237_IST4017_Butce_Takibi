@@ -97,7 +97,7 @@ export function KategoriFormu({
       </label>
 
       {duzenlenen && (
-        <p className="bilgi kredi-form-notu">
+        <p className="bilgi form-yardim-notu">
           Bağlı bütçesi olan bir kategorinin türü değiştirilemez.
         </p>
       )}

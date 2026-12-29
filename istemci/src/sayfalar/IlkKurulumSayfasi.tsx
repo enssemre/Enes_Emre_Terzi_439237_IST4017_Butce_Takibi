@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { ApiHatasi } from '../api/istemci.ts';
 import { ilkHesapOlustur } from '../api/profil.ts';
 import { HataMesaji } from '../bilesenler/HataMesaji.tsx';
@@ -22,7 +22,6 @@ export function IlkKurulumSayfasi() {
   const [ad, setAd] = useState('');
   const [tur, setTur] = useState<HesapTuru>('nakit');
   const [acilisTutari, setAcilisTutari] = useState('0,00');
-  const [krediLimiti, setKrediLimiti] = useState('');
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
@@ -45,15 +44,6 @@ export function IlkKurulumSayfasi() {
       return;
     }
 
-    let krediLimitiKurus: number | null = null;
-    if (tur === 'kredi' && krediLimiti.trim() !== '') {
-      krediLimitiKurus = kurusaCevir(krediLimiti);
-      if (krediLimitiKurus === null) {
-        setHata('Kredi limiti geçerli pozitif bir tutar olmalıdır.');
-        return;
-      }
-    }
-
     setGonderiliyor(true);
     try {
       await ilkHesapOlustur(
@@ -61,7 +51,6 @@ export function IlkKurulumSayfasi() {
           ad: ad.trim(),
           tur,
           acilisKurus,
-          krediLimitiKurus,
         },
         token!,
       );
@@ -105,11 +94,11 @@ export function IlkKurulumSayfasi() {
           >
             <option value="nakit">Nakit</option>
             <option value="banka">Banka</option>
-            <option value="kredi">Kredi Kartı</option>
+            <option value="kredi">Kredi</option>
           </select>
         </label>
         <label className="form-alani">
-          <span>Açılış Tutarı (TL)</span>
+          <span>Açılış Bakiyesi (TL)</span>
           <input
             type="text"
             value={acilisTutari}
@@ -118,23 +107,15 @@ export function IlkKurulumSayfasi() {
           />
         </label>
         {tur === 'kredi' && (
-          <label className="form-alani">
-            <span>Kredi Limiti (TL, isteğe bağlı)</span>
-            <input
-              type="text"
-              value={krediLimiti}
-              onChange={(e) => setKrediLimiti(e.target.value)}
-            />
-          </label>
+          <p className="bilgi form-yardim-notu">
+            Kredi hesabında giderler bakiyeyi düşürür (borcu artırır), gelirler
+            bakiyeyi artırarak borcu azaltır.
+          </p>
         )}
         <button type="submit" className="dugme-ana" disabled={gonderiliyor}>
           {gonderiliyor ? 'Kaydediliyor…' : 'Hesabı Oluştur ve Devam Et'}
         </button>
       </form>
-      <p className="alt-not">
-        Arşivlenmiş bir hesabınız varsa{' '}
-        <Link to="/hesaplar">Hesaplar ekranından geri yükleyebilirsiniz</Link>.
-      </p>
     </section>
   );
 }

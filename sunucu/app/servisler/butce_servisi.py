@@ -1,6 +1,6 @@
 """Gider kategorilerine odaklı aylık bütçe yönetimi (E3 bileşik UniqueConstraint ile)."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -14,7 +14,6 @@ from app.modeller import (
     ay_bicimini_dogrula,
 )
 from app.orm_modeller import ButceDB, IslemDB, KategoriDB
-from app.servisler.arsiv_servisi import suresi_dolan_arsivleri_temizle
 from app.servisler.kategori_servisi import KategoriServisi
 
 
@@ -47,7 +46,7 @@ class ButceServisi:
             .where(
                 IslemDB.kullanici_id == self.kullanici_id,
                 IslemDB.kategori_id.is_not(None),
-                IslemDB.tur.in_(["gider", "kredi_faizi"]),
+                IslemDB.tur == "gider",
                 IslemDB.tarih >= f"{ay}-01",
                 IslemDB.tarih <= f"{ay}-31",
             )
@@ -68,7 +67,6 @@ class ButceServisi:
             id=butce.id,
             kategori_id=butce.kategori_id,
             kategori_adi=kategori.ad,
-            kategori_arsivli_mi=kategori.arsivlendi_mi,
             ay=butce.ay,
             sinir_kurus=butce.sinir_kurus,
             harcanan_kurus=harcanan_kurus,
@@ -77,9 +75,7 @@ class ButceServisi:
             olusturma_zamani=butce.olusturma_zamani,
         )
 
-    def listele(
-        self, ay: str, simdi: datetime | None = None
-    ) -> list[ButceCikti]:
+    def listele(self, ay: str) -> list[ButceCikti]:
         try:
             gecerli_ay = ay_bicimini_dogrula(ay)
         except ValueError as err:
@@ -87,8 +83,6 @@ class ButceServisi:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(err),
             ) from None
-
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id, simdi=simdi)
 
         butceler = (
             self.db.execute(
@@ -134,8 +128,6 @@ class ButceServisi:
                 detail="Bu kategori ve ay için bütçe zaten tanımlı",
             )
 
-        from datetime import timezone
-
         butce = ButceDB(
             kullanici_id=self.kullanici_id,
             kategori_id=veri.kategori_id,
@@ -158,11 +150,6 @@ class ButceServisi:
 
     def guncelle(self, butce_id: int, veri: ButceGuncelleGirdi) -> ButceCikti:
         butce = self._butce_getir(butce_id)
-        if butce.kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş kategoriye bağlı bütçe güncellenemez",
-            )
         butce.sinir_kurus = veri.sinir_kurus
         self.db.commit()
         self.db.refresh(butce)
@@ -171,10 +158,5 @@ class ButceServisi:
 
     def sil(self, butce_id: int) -> None:
         butce = self._butce_getir(butce_id)
-        if butce.kategori.arsivlendi_mi:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Arşivlenmiş kategoriye bağlı bütçe silinemez",
-            )
         self.db.delete(butce)
         self.db.commit()

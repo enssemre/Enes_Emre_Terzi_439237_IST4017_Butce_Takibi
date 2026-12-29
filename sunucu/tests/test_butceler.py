@@ -1,11 +1,10 @@
 """Aylık gider bütçesi, bileşik UniqueConstraint (409) ve E3 tek SQL SUM/GROUP BY raporu testleri."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import event, select
 
-from app.orm_modeller import ButceDB, IslemDB, KategoriDB
-from app.servisler.arsiv_servisi import suresi_dolan_arsivleri_temizle
+from app.orm_modeller import IslemDB, KategoriDB
 
 
 def test_butce_gider_zorunlulugu_ay_dogrulamasi_ve_409_tekillik(
@@ -161,15 +160,9 @@ def test_e3_aylik_rapor_tek_sql_sum_group_by_ve_kullanici_izolasyonu(
         },
     )
 
-    # Kişisel kategori arşivlenip 30 gün sonra silinse de raporda anlık adıyla görünür.
-    client.delete(f"/kategoriler/{ozel_kat_id}", headers=ayse_ust)
-    db = test_db_session_fabrikasi()
-    try:
-        suresi_dolan_arsivleri_temizle(
-            db, simdi=datetime.now(timezone.utc) + timedelta(days=31)
-        )
-    finally:
-        db.close()
+    # Kişisel kategori silinse de tamamlanmış işlem raporda anlık adıyla görünür.
+    sil_yanit = client.delete(f"/kategoriler/{ozel_kat_id}", headers=ayse_ust)
+    assert sil_yanit.status_code == 204
 
     # Yürütülen SQL sorgularını say: rapor servisi tek SUM/GROUP BY sorgusu atmalı.
     yakalanan_sqller: list[str] = []
@@ -291,13 +284,12 @@ def test_varsayilan_kategori_adi_degisince_anlik_ad_ve_aylik_rapor_tek_satir_olu
     assert satirlar2[0]["toplamKurus"] == 50_000
 
 
-def test_arsivli_kisisel_ve_varsayilan_kategori_butcesi_silinemez_409(
-    client, test_db_session_fabrikasi, kullanici_token, yonetici_token
+def test_kisisel_kategori_silinince_butceler_temizlenir_ve_islemler_korunur(
+    client, test_db_session_fabrikasi, kullanici_token
 ):
     ayse_ust = {"Authorization": f"Bearer {kullanici_token}"}
-    yonetici_ust = {"Authorization": f"Bearer {yonetici_token}"}
+    hesap_id = client.get("/hesaplar", headers=ayse_ust).json()[0]["id"]
 
-    # 1) Kişisel kategori: arşivliyken bütçe silinemez (409), geri yükleyince silinebilir.
     kisisel_kat = client.post(
         "/kategoriler",
         headers=ayse_ust,
@@ -306,113 +298,32 @@ def test_arsivli_kisisel_ve_varsayilan_kategori_butcesi_silinemez_409(
     assert kisisel_kat.status_code == 201
     kisisel_kat_id = kisisel_kat.json()["id"]
 
-    kisisel_butce = client.post(
+    islem = client.post(
+        "/islemler",
+        headers=ayse_ust,
+        json={
+            "hesapId": hesap_id,
+            "kategoriId": kisisel_kat_id,
+            "tutarKurus": 35_000,
+            "tarih": "2026-12-06",
+            "aciklama": "Otel",
+        },
+    )
+    assert islem.status_code == 201
+    islem_id = islem.json()["id"]
+
+    butce = client.post(
         "/butceler",
         headers=ayse_ust,
         json={"kategoriId": kisisel_kat_id, "ay": "2026-12", "sinirKurus": 120_000},
     )
-    assert kisisel_butce.status_code == 201
-    kisisel_butce_id = kisisel_butce.json()["id"]
+    assert butce.status_code == 201
 
-    assert (
-        client.delete(f"/kategoriler/{kisisel_kat_id}", headers=ayse_ust).status_code
-        == 200
-    )
+    assert client.delete(f"/kategoriler/{kisisel_kat_id}", headers=ayse_ust).status_code == 204
+    assert client.get("/butceler?ay=2026-12", headers=ayse_ust).json() == []
 
-    sil_engelli = client.delete(f"/butceler/{kisisel_butce_id}", headers=ayse_ust)
-    assert sil_engelli.status_code == 409
-
-    butce_listesi = client.get("/butceler?ay=2026-12", headers=ayse_ust)
-    assert butce_listesi.status_code == 200
-    assert any(b["id"] == kisisel_butce_id for b in butce_listesi.json())
-
-    assert (
-        client.post(
-            f"/kategoriler/{kisisel_kat_id}/geri-yukle", headers=ayse_ust
-        ).status_code
-        == 200
-    )
-    assert (
-        client.delete(f"/butceler/{kisisel_butce_id}", headers=ayse_ust).status_code
-        == 204
-    )
-
-    # 2) Süresi dolan kişisel kategori temizliği bağlı bütçeyi kalıcı silmeye devam eder.
-    suresi_dolacak_kat_id = client.post(
-        "/kategoriler",
-        headers=ayse_ust,
-        json={"ad": "Gecici Hobi", "tur": "gider"},
-    ).json()["id"]
-    suresi_dolacak_butce_id = client.post(
-        "/butceler",
-        headers=ayse_ust,
-        json={
-            "kategoriId": suresi_dolacak_kat_id,
-            "ay": "2026-12",
-            "sinirKurus": 40_000,
-        },
-    ).json()["id"]
-    assert (
-        client.delete(
-            f"/kategoriler/{suresi_dolacak_kat_id}", headers=ayse_ust
-        ).status_code
-        == 200
-    )
-
-    db = test_db_session_fabrikasi()
-    try:
-        temizlik = suresi_dolan_arsivleri_temizle(
-            db, simdi=datetime.now(timezone.utc) + timedelta(days=31)
-        )
-        assert temizlik["kategori"] == 1
-        assert db.get(KategoriDB, suresi_dolacak_kat_id) is None
-        assert db.get(ButceDB, suresi_dolacak_butce_id) is None
-    finally:
-        db.close()
-
-    # 3) Varsayılan kategori: arşivliyken bütçe silinemez (409), yönetici geri yükleyince silinebilir.
-    varsayilan_kat = client.post(
-        "/yonetim/kategoriler",
-        headers=yonetici_ust,
-        json={"ad": "Ulasim Arac", "tur": "gider"},
-    )
-    assert varsayilan_kat.status_code == 201
-    varsayilan_kat_id = varsayilan_kat.json()["id"]
-
-    varsayilan_butce = client.post(
-        "/butceler",
-        headers=ayse_ust,
-        json={"kategoriId": varsayilan_kat_id, "ay": "2026-12", "sinirKurus": 85_000},
-    )
-    assert varsayilan_butce.status_code == 201
-    varsayilan_butce_id = varsayilan_butce.json()["id"]
-
-    assert (
-        client.delete(
-            f"/yonetim/kategoriler/{varsayilan_kat_id}", headers=yonetici_ust
-        ).status_code
-        == 200
-    )
-
-    varsayilan_sil_engelli = client.delete(
-        f"/butceler/{varsayilan_butce_id}", headers=ayse_ust
-    )
-    assert varsayilan_sil_engelli.status_code == 409
-
-    liste_sonra = client.get("/butceler?ay=2026-12", headers=ayse_ust)
-    assert liste_sonra.status_code == 200
-    assert any(b["id"] == varsayilan_butce_id for b in liste_sonra.json())
-
-    assert (
-        client.post(
-            f"/yonetim/kategoriler/{varsayilan_kat_id}/geri-yukle",
-            headers=yonetici_ust,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.delete(
-            f"/butceler/{varsayilan_butce_id}", headers=ayse_ust
-        ).status_code
-        == 204
-    )
+    korunan = client.get(f"/islemler/{islem_id}", headers=ayse_ust)
+    assert korunan.status_code == 200
+    assert korunan.json()["kategoriId"] is None
+    assert korunan.json()["kategoriSilindiMi"] is True
+    assert korunan.json()["kategoriAdi"] == "Silinmiş kategori: Tatil"

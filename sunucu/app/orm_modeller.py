@@ -42,9 +42,6 @@ class KullaniciDB(Base):
     butceler: Mapped[list["ButceDB"]] = relationship(
         back_populates="kullanici", cascade="all, delete-orphan"
     )
-    kredi_ekstreleri: Mapped[list["KrediEkstresiDB"]] = relationship(
-        back_populates="kullanici", cascade="all, delete-orphan"
-    )
     tekrarlayan_islemler: Mapped[list["TekrarlayanIslemDB"]] = relationship(
         back_populates="kullanici", cascade="all, delete-orphan"
     )
@@ -62,10 +59,6 @@ class HesapDB(Base):
     ad: Mapped[str] = mapped_column(String(100))
     tur: Mapped[str] = mapped_column(String(20))
     acilis_kurus: Mapped[int] = mapped_column(default=0)
-    kredi_limiti_kurus: Mapped[int | None] = mapped_column(default=None)
-    arsivlendi_mi: Mapped[bool] = mapped_column(default=False)
-    arsivlenme_zamani: Mapped[str | None] = mapped_column(String(40), default=None)
-    kalici_silme_zamani: Mapped[str | None] = mapped_column(String(40), default=None)
     olusturma_zamani: Mapped[str] = mapped_column(String(40))
 
     kullanici: Mapped["KullaniciDB"] = relationship(back_populates="hesaplar")
@@ -77,9 +70,7 @@ class HesapDB(Base):
     karsi_islemler: Mapped[list["IslemDB"]] = relationship(
         back_populates="karsi_hesap",
         foreign_keys="[IslemDB.karsi_hesap_id]",
-    )
-    kredi_ekstreleri: Mapped[list["KrediEkstresiDB"]] = relationship(
-        back_populates="kredi_hesap", cascade="all, delete-orphan"
+        passive_deletes=True,
     )
     tekrarlayan_islemler: Mapped[list["TekrarlayanIslemDB"]] = relationship(
         back_populates="hesap", cascade="all, delete-orphan"
@@ -90,8 +81,9 @@ class KategoriDB(Base):
     """Gelir veya gider kategorisi.
 
     `kullanici_id` NULL ise yönetici tarafından yönetilen sistem varsayılan
-    kategorisidir; dolu ise ilgili kullanıcıya özeldir ve silindiğinde 30 gün
-    arşivlenir.
+    kategorisidir; dolu ise ilgili kullanıcıya özeldir. Kişisel kategori
+    silindiğinde bağlı bütçe ve tekrarlayan şablonlar silinir, tamamlanmış
+    işlemler `kategori_adi_anlik` ile korunur.
     """
 
     __tablename__ = "kategoriler"
@@ -102,9 +94,6 @@ class KategoriDB(Base):
     )
     ad: Mapped[str] = mapped_column(String(80))
     tur: Mapped[str] = mapped_column(String(20))
-    arsivlendi_mi: Mapped[bool] = mapped_column(default=False)
-    arsivlenme_zamani: Mapped[str | None] = mapped_column(String(40), default=None)
-    kalici_silme_zamani: Mapped[str | None] = mapped_column(String(40), default=None)
     olusturma_zamani: Mapped[str] = mapped_column(String(40))
 
     kullanici: Mapped["KullaniciDB | None"] = relationship(back_populates="kategoriler")
@@ -128,27 +117,24 @@ Index(
     sqlite_where=(KategoriDB.kullanici_id.is_(None)),
 )
 
-# Kullanıcıya özel aktif kategorilerde aynı (kullanici_id, ad, tur) tekrarını engeller;
-# arşivlenen kategori adı yeniden oluşturulabilsin diye kısmi indeks kullanılır.
+# Kullanıcıya özel kategorilerde aynı (kullanici_id, ad, tur) tekrarını engeller.
 Index(
-    "ux_kategoriler_kullanici_aktif_ad_tur",
+    "ux_kategoriler_kullanici_ad_tur",
     KategoriDB.kullanici_id,
     KategoriDB.ad,
     KategoriDB.tur,
     unique=True,
-    sqlite_where=(
-        (KategoriDB.kullanici_id.is_not(None)) & (KategoriDB.arsivlendi_mi.is_(False))
-    ),
+    sqlite_where=(KategoriDB.kullanici_id.is_not(None)),
 )
 
 
 class IslemDB(Base):
-    """Gelir, gider, kredi borcu ödemesi ve dönem kredi faizi hareketleri.
+    """Gelir ve gider hareketleri (eski veritabanlarından gelen `kredi_odemesi` uyumluluğuyla).
 
-    `tur` alanı kredi ödemesini (`kredi_odemesi`) giderden (`gider`) ayırarak kredi
-    ödemesinin aylık gider raporunda ikinci kez sayılmasını önler. Dönem kredi
-    faizi ise `kredi_faizi` türüyle aylık gider raporunda ayrı kalem olarak
-    toplam gidere bir kez eklenebilir.
+    `karsi_hesap_id` alanı yalnızca önceki sürümlerden devralınan geçmiş
+    `kredi_odemesi` satırlarının bakiye etkisini kaybetmemek için nullable
+    olarak korunur; uygulama artık yeni `kredi_odemesi` veya `kredi_faizi`
+    kaydı oluşturmaz.
     """
 
     __tablename__ = "islemler"
@@ -180,15 +166,10 @@ class IslemDB(Base):
     tutar_kurus: Mapped[int]
     tarih: Mapped[str] = mapped_column(String(10))
     aciklama: Mapped[str] = mapped_column(String(255), default="")
-    asgari_alti_uyari: Mapped[bool] = mapped_column(default=False)
-    eksi_bakiye_uyari: Mapped[bool] = mapped_column(default=False)
     tekrarlayan_islem_id: Mapped[int | None] = mapped_column(
         ForeignKey("tekrarlayan_islemler.id", ondelete="SET NULL"), default=None
     )
     tekrar_donemi: Mapped[str | None] = mapped_column(String(10), default=None)
-    kredi_ekstre_id: Mapped[int | None] = mapped_column(
-        ForeignKey("kredi_ekstreleri.id", ondelete="SET NULL"), default=None
-    )
     olusturma_zamani: Mapped[str] = mapped_column(String(40))
 
     kullanici: Mapped["KullaniciDB"] = relationship(back_populates="islemler")
@@ -199,33 +180,19 @@ class IslemDB(Base):
         back_populates="karsi_islemler", foreign_keys=[karsi_hesap_id]
     )
     kategori: Mapped["KategoriDB | None"] = relationship(back_populates="islemler")
-    kredi_ekstre: Mapped["KrediEkstresiDB | None"] = relationship(
-        back_populates="islemler"
-    )
     tekrarlayan_islem: Mapped["TekrarlayanIslemDB | None"] = relationship(
         back_populates="olusan_islemler"
     )
 
 
 # Aynı tekrarlayan işlem şablonunun aynı dönem için ikinci kez onaylanıp
-# oluşturulmasını veritabanı düzeyinde engeller.
+# oluşturulmasını veritabanı düzeyinde engeller (E5).
 Index(
     "ux_islemler_tekrarlayan_donem",
     IslemDB.tekrarlayan_islem_id,
     IslemDB.tekrar_donemi,
     unique=True,
     sqlite_where=(IslemDB.tekrarlayan_islem_id.is_not(None)),
-)
-
-# Aynı kredi kartı ekstre dönemine ikinci kez devir faizi (`kredi_faizi`)
-# işlenmesini veritabanı düzeyinde engeller.
-Index(
-    "ux_islemler_kredi_faiz_ekstre",
-    IslemDB.kredi_ekstre_id,
-    unique=True,
-    sqlite_where=(
-        (IslemDB.tur == "kredi_faizi") & (IslemDB.kredi_ekstre_id.is_not(None))
-    ),
 )
 
 
@@ -258,63 +225,6 @@ class ButceDB(Base):
     kategori: Mapped["KategoriDB"] = relationship(back_populates="butceler")
 
 
-class KrediEkstresiDB(Base):
-    """Kredi kartı dönemi ekstre, asgari ödeme, ödeme ve faiz devri kaydı.
-
-    `(kredi_hesap_id, donem)` bileşik tekilliği aynı dönem tekrar düzenlense bile
-    mükerrer faiz uygulanmasını engeller.
-    """
-
-    __tablename__ = "kredi_ekstreleri"
-    __table_args__ = (
-        CheckConstraint(
-            "ekstre_borcu_kurus >= 0",
-            name="ck_kredi_ekstre_borc_negatif_olamaz",
-        ),
-        CheckConstraint(
-            "asgari_odeme_kurus >= 0",
-            name="ck_kredi_ekstre_asgari_negatif_olamaz",
-        ),
-        CheckConstraint(
-            "aylik_faiz_orani_bp >= 0",
-            name="ck_kredi_ekstre_faiz_negatif_olamaz",
-        ),
-        CheckConstraint(
-            "odenen_kurus >= 0",
-            name="ck_kredi_ekstre_odenen_negatif_olamaz",
-        ),
-        UniqueConstraint(
-            "kredi_hesap_id",
-            "donem",
-            name="uq_kredi_ekstre_donem",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    kullanici_id: Mapped[int] = mapped_column(
-        ForeignKey("kullanicilar.id", ondelete="CASCADE")
-    )
-    kredi_hesap_id: Mapped[int] = mapped_column(
-        ForeignKey("hesaplar.id", ondelete="CASCADE")
-    )
-    donem: Mapped[str] = mapped_column(String(7))
-    ekstre_borcu_kurus: Mapped[int]
-    asgari_odeme_kurus: Mapped[int]
-    son_odeme_tarihi: Mapped[str] = mapped_column(String(10))
-    aylik_faiz_orani_bp: Mapped[int]
-    odenen_kurus: Mapped[int] = mapped_column(default=0)
-    devreden_borc_kurus: Mapped[int] = mapped_column(default=0)
-    uygulanan_faiz_kurus: Mapped[int] = mapped_column(default=0)
-    faiz_uygulandi_mi: Mapped[bool] = mapped_column(default=False)
-    olusturma_zamani: Mapped[str] = mapped_column(String(40))
-
-    kullanici: Mapped["KullaniciDB"] = relationship(back_populates="kredi_ekstreleri")
-    kredi_hesap: Mapped["HesapDB"] = relationship(back_populates="kredi_ekstreleri")
-    islemler: Mapped[list["IslemDB"]] = relationship(
-        back_populates="kredi_ekstre", passive_deletes=True
-    )
-
-
 class TekrarlayanIslemDB(Base):
     """Kira/abonelik gibi periyodik işlem şablonu (E5)."""
 
@@ -342,6 +252,7 @@ class TekrarlayanIslemDB(Base):
     baslangic_tarihi: Mapped[str] = mapped_column(String(10))
     sonraki_tarih: Mapped[str] = mapped_column(String(10))
     aktif_mi: Mapped[bool] = mapped_column(default=True)
+    otomatik_olustur: Mapped[bool] = mapped_column(default=False)
     olusturma_zamani: Mapped[str] = mapped_column(String(40))
 
     kullanici: Mapped["KullaniciDB"] = relationship(

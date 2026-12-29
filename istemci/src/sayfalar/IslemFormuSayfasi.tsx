@@ -35,8 +35,8 @@ export function IslemFormuSayfasi() {
     setYukleniyor(true);
 
     const istekler: Promise<unknown>[] = [
-      hesaplariGetir(token, 'aktif', denetleyici.signal),
-      kategorileriGetir(token, 'aktif', undefined, denetleyici.signal),
+      hesaplariGetir(token, denetleyici.signal),
+      kategorileriGetir(token, undefined, denetleyici.signal),
     ];
     if (id) {
       istekler.push(islemGetir(Number(id), token, denetleyici.signal));

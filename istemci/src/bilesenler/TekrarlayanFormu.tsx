@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type {
   Hesap,
   HesapTuru,
@@ -29,7 +29,7 @@ function bugunTarih(): string {
 }
 
 function hesapTuruEtiketi(tur: HesapTuru): string {
-  if (tur === 'kredi') return 'Kredi Kartı';
+  if (tur === 'kredi') return 'Kredi';
   if (tur === 'banka') return 'Banka';
   return 'Nakit';
 }
@@ -51,6 +51,7 @@ export function TekrarlayanFormu({
   const [tutarMetni, setTutarMetni] = useState('');
   const [aciklama, setAciklama] = useState('');
   const [baslangicTarihi, setBaslangicTarihi] = useState(bugunTarih);
+  const [otomatikOlustur, setOtomatikOlustur] = useState(false);
   const [yerelHata, setYerelHata] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,6 +67,7 @@ export function TekrarlayanFormu({
       setTutarMetni(kurusuGirdiMetnineCevir(duzenlenen.tutarKurus));
       setAciklama(duzenlenen.aciklama);
       setBaslangicTarihi(duzenlenen.baslangicTarihi);
+      setOtomatikOlustur(duzenlenen.otomatikOlustur);
     } else {
       setHesapId(hesaplar[0] ? String(hesaplar[0].id) : '');
       const ilkGider = kategoriler.find((k) => k.tur === 'gider');
@@ -79,21 +81,12 @@ export function TekrarlayanFormu({
       setTutarMetni('');
       setAciklama('');
       setBaslangicTarihi(bugunTarih());
+      setOtomatikOlustur(false);
     }
     setYerelHata(null);
   }, [duzenlenen, hesaplar, kategoriler]);
 
-  const seciliHesap = useMemo(
-    () => hesaplar.find((h) => String(h.id) === hesapId) ?? null,
-    [hesapId, hesaplar],
-  );
-
-  const uygunKategoriler = useMemo(() => {
-    if (seciliHesap?.tur === 'kredi') {
-      return kategoriler.filter((k) => k.tur === 'gider');
-    }
-    return kategoriler;
-  }, [kategoriler, seciliHesap]);
+  const uygunKategoriler = kategoriler;
 
   useEffect(() => {
     if (
@@ -129,10 +122,12 @@ export function TekrarlayanFormu({
       tutarKurus: kurus,
       aciklama: temizAciklama,
       baslangicTarihi: duzenlenen ? undefined : baslangicTarihi,
+      otomatikOlustur,
     });
     if (!duzenlenen) {
       setTutarMetni('');
       setAciklama('');
+      setOtomatikOlustur(false);
     }
   }
 
@@ -217,19 +212,29 @@ export function TekrarlayanFormu({
         )}
       </div>
 
-      {(seciliHesap?.tur === 'kredi' || duzenlenen) && (
+      <div className="tekrarlayan-otomatik-kutu">
+        <label className="tekrarlayan-otomatik-etiket">
+          <input
+            type="checkbox"
+            checked={otomatikOlustur}
+            onChange={(e) => setOtomatikOlustur(e.target.checked)}
+          />
+          <span>Vadesi geldiğinde işlemi otomatik oluştur</span>
+        </label>
+        {otomatikOlustur && (
+          <p className="uyari-metni">
+            Otomatik mod açıkken başlangıç tarihi geçmiş veya vadesi gelmiş
+            dönemler onay beklemeden otomatik olarak işleme dönüştürülür.
+          </p>
+        )}
+      </div>
+
+      {duzenlenen && (
         <div className="tekrarlayan-form-notlar">
-          {seciliHesap?.tur === 'kredi' && (
-            <p className="bilgi">
-              Kredi kartı hesabında yalnızca gider kategorileri seçilebilir.
-            </p>
-          )}
-          {duzenlenen && (
-            <p className="bilgi">
-              Şablonu veya ödeme kaynağını düzenlemek geçmişte oluşturulmuş
-              işlemleri etkilemez.
-            </p>
-          )}
+          <p className="bilgi">
+            Şablonu veya ödeme kaynağını düzenlemek geçmişte oluşturulmuş
+            işlemleri etkilemez.
+          </p>
         </div>
       )}
 

@@ -1,6 +1,6 @@
-"""Yönetici rotaları — varsayılan kategoriler (arşiv/geri yükleme) ve anonim özet."""
+"""Yönetici rotaları — varsayılan kategoriler ve anonim sayısal özetler."""
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.bagimliliklar import yonetici_gerekli
@@ -9,7 +9,7 @@ from app.modeller import (
     VarsayilanKategoriGirdi,
     YonetimOzetiCikti,
 )
-from app.servisler.yonetim_servisi import VarsayilanKategoriDurumu, YonetimServisi
+from app.servisler.yonetim_servisi import YonetimServisi
 from app.veritabani import get_db
 
 router = APIRouter(
@@ -25,10 +25,9 @@ def _yonetim_servisi(db: Session = Depends(get_db)) -> YonetimServisi:
 
 @router.get("/kategoriler", response_model=list[VarsayilanKategoriCikti])
 def varsayilan_kategorileri_listele(
-    durum: VarsayilanKategoriDurumu = Query(default="tumu"),
     servis: YonetimServisi = Depends(_yonetim_servisi),
 ) -> list[VarsayilanKategoriCikti]:
-    return servis.varsayilan_kategorileri_listele(durum=durum)
+    return servis.varsayilan_kategorileri_listele()
 
 
 @router.post(
@@ -52,25 +51,14 @@ def varsayilan_kategori_guncelle(
     return servis.varsayilan_kategori_guncelle(kategori_id, veri)
 
 
-@router.delete("/kategoriler/{kategori_id}", response_model=VarsayilanKategoriCikti)
-def varsayilan_kategori_arsivle(
+@router.delete("/kategoriler/{kategori_id}", status_code=status.HTTP_204_NO_CONTENT)
+def varsayilan_kategori_sil(
     kategori_id: int,
     servis: YonetimServisi = Depends(_yonetim_servisi),
-) -> VarsayilanKategoriCikti:
-    """Varsayılan kategoriyi kalıcı silmek yerine geçmişi koruyarak arşivler."""
-    return servis.varsayilan_kategori_arsivle(kategori_id)
-
-
-@router.post(
-    "/kategoriler/{kategori_id}/geri-yukle",
-    response_model=VarsayilanKategoriCikti,
-)
-def varsayilan_kategori_geri_yukle(
-    kategori_id: int,
-    servis: YonetimServisi = Depends(_yonetim_servisi),
-) -> VarsayilanKategoriCikti:
-    """Arşivlenmiş varsayılan kategoriyi yeniden kullanıma açar."""
-    return servis.varsayilan_kategori_geri_yukle(kategori_id)
+) -> Response:
+    """Kullanılmayan varsayılan kategoriyi siler; kullanımda ise 409 döner."""
+    servis.varsayilan_kategori_sil(kategori_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/ozet", response_model=YonetimOzetiCikti)

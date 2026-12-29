@@ -203,7 +203,7 @@ export function ProfilSayfasi() {
           </div>
           {!yoneticiMi && (
             <div className="hesap-ozet-kutu">
-              <dt>Aktif Finans Hesabı</dt>
+              <dt>Finans Hesabı</dt>
               <dd>{kullanici.aktifHesapSayisi}</dd>
             </div>
           )}
@@ -367,16 +367,14 @@ export function ProfilSayfasi() {
           <ul className="profil-silme-sonuclar">
             <li>
               Kullanıcı profilinizle birlikte tüm finans hesaplarınız, kişisel
-              kategorileriniz, işlemleriniz, bütçeleriniz, kredi kartı
-              ekstreleriniz ve tekrarlayan işlem şablonlarınız{' '}
-              <strong>30 günlük arşiv beklenmeden anında kalıcı silinir</strong>
-              . Bu işlem geri alınamaz.
+              kategorileriniz, işlemleriniz, bütçeleriniz ve tekrarlayan işlem
+              şablonlarınız <strong>anında kalıcı silinir</strong>. Bu işlem
+              geri alınamaz.
             </li>
             <li>
               Bu davranış, PDF E1’deki “hesap silinince tüm verinin silinmesi”
               maddesine ilişkin <strong>uygulama yorumu</strong> olarak
-              uygulanır; tekil finans hesabı veya kategori silmedeki 30 günlük
-              arşiv kuralından ayrıdır.
+              uygulanır.
             </li>
             <li>
               Diğer kullanıcıların kayıtları ve ortak varsayılan kategoriler bu

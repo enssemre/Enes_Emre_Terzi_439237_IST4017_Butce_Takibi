@@ -6,17 +6,15 @@ import type {
   KategoriTuru,
 } from '../tipler.ts';
 
-export type KategoriDurumu = 'aktif' | 'arsiv' | 'tumu';
-
 export async function kategorileriGetir(
   token: string,
-  durum: KategoriDurumu = 'aktif',
   tur?: KategoriTuru,
   signal?: AbortSignal,
 ): Promise<Kategori[]> {
-  const parametre = new URLSearchParams({ durum });
+  const parametre = new URLSearchParams();
   if (tur) parametre.set('tur', tur);
-  return apiGet<Kategori[]>(`/kategoriler?${parametre.toString()}`, {
+  const ek = parametre.toString();
+  return apiGet<Kategori[]>(`/kategoriler${ek ? `?${ek}` : ''}`, {
     token,
     signal,
   });
@@ -39,22 +37,11 @@ export async function kategoriGuncelle(
   });
 }
 
-export async function kategoriArsivle(
+export async function kategoriSil(
   kategoriId: number,
   token: string,
-): Promise<Kategori> {
-  return apiDelete<Kategori>(`/kategoriler/${kategoriId}`, { token });
-}
-
-export async function kategoriGeriYukle(
-  kategoriId: number,
-  token: string,
-): Promise<Kategori> {
-  return apiPost<Record<string, never>, Kategori>(
-    `/kategoriler/${kategoriId}/geri-yukle`,
-    {},
-    { token },
-  );
+): Promise<void> {
+  await apiDelete(`/kategoriler/${kategoriId}`, { token });
 }
 
 export async function kategoriBagliKayitlariGetir(

@@ -22,8 +22,7 @@ from app.modeller import (
     KategoriTuru,
     tarih_bicimini_dogrula,
 )
-from app.orm_modeller import HesapDB, IslemDB, KategoriDB, KrediEkstresiDB
-from app.servisler.arsiv_servisi import suresi_dolan_arsivleri_temizle
+from app.orm_modeller import IslemDB, KategoriDB
 from app.servisler.hesap_servisi import HesapServisi
 from app.servisler.islem_servisi import IslemServisi
 from app.servisler.kategori_servisi import KategoriServisi
@@ -265,8 +264,6 @@ class CsvServisi:
         kategori_id: int | None = None,
         tur: IslemTuru | None = None,
     ) -> str:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
-
         kosullar = [IslemDB.kullanici_id == self.kullanici_id]
         if baslangic is not None:
             try:
@@ -328,7 +325,7 @@ class CsvServisi:
             hesap_adi = hesap_etiketi_coz(
                 islem.hesap_id, islem.hesap, islem.hesap_adi_anlik
             )
-            kategori_adi, _, _ = kategori_etiketi_coz(
+            kategori_adi, _ = kategori_etiketi_coz(
                 islem.kategori_id,
                 islem.kategori,
                 islem.kategori_adi_anlik,
@@ -368,7 +365,6 @@ class CsvServisi:
     ) -> tuple[
         dict[tuple[str, str], KategoriDB],
         dict[tuple[str, str], KategoriDB],
-        dict[tuple[str, str], KategoriDB],
     ]:
         kategoriler = (
             self.db.execute(
@@ -386,17 +382,12 @@ class CsvServisi:
         )
         aktif_tam: dict[tuple[str, str], KategoriDB] = {}
         aktif_ascii: dict[tuple[str, str], KategoriDB] = {}
-        arsiv_anahtarlari: dict[tuple[str, str], KategoriDB] = {}
         for kat in kategoriler:
             tam_k = (_turkce_kucuk(kat.ad), kat.tur)
             ascii_k = (_turkce_ascii_anahtar(kat.ad), kat.tur)
-            if kat.arsivlendi_mi:
-                arsiv_anahtarlari.setdefault(tam_k, kat)
-                arsiv_anahtarlari.setdefault(ascii_k, kat)
-            else:
-                aktif_tam.setdefault(tam_k, kat)
-                aktif_ascii.setdefault(ascii_k, kat)
-        return aktif_tam, aktif_ascii, arsiv_anahtarlari
+            aktif_tam.setdefault(tam_k, kat)
+            aktif_ascii.setdefault(ascii_k, kat)
+        return aktif_tam, aktif_ascii
 
     def onizle(
         self,
@@ -412,7 +403,6 @@ class CsvServisi:
         varsayilan_gider_kategori_id: int | None = None,
         varsayilan_gelir_kategori_id: int | None = None,
     ) -> CsvOnizlemeCikti:
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
         hesap = HesapServisi(self.db, self.kullanici_id).aktif_hesap_dogrula(hesap_id)
 
         varsayilan_gider = self._varsayilan_kategori_dogrula(
@@ -480,9 +470,7 @@ class CsvServisi:
                 detail=f"Tek seferde en fazla {AZAMI_CSV_SATIR_SAYISI} satır önizlenebilir",
             )
 
-        aktif_tam, aktif_ascii, arsiv_anahtarlari = (
-            self._kullanici_kategorileri_haritasi()
-        )
+        aktif_tam, aktif_ascii = self._kullanici_kategorileri_haritasi()
 
         # Mevcut veritabanı kayıtları dosya içi kuralla aynı anahtarla tekrar kontrolüne alınır.
         mevcut_db_kayitlari = self.db.execute(
@@ -503,25 +491,7 @@ class CsvServisi:
             for t_tarih, t_tutar, t_tur, t_aciklama, t_id in mevcut_db_kayitlari
         }
 
-        en_yuksek_ekstre_donemi: str | None = None
-        if hesap.tur == "kredi":
-            en_yuksek_ekstre_donemi = self.db.scalar(
-                select(KrediEkstresiDB.donem)
-                .where(
-                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
-                    KrediEkstresiDB.kredi_hesap_id == hesap.id,
-                )
-                .order_by(KrediEkstresiDB.donem.desc())
-                .limit(1)
-            )
-
-        bilgi_notu = (
-            "Kredi kartı CSV dosyasında tür sütunu seçilmediği için pozitif tutarlar "
-            "gider (harcama) olarak yorumlandı; negatif tutarlı veya iade satırları "
-            "desteklenmediği için hatalı olarak işaretlendi."
-            if hesap.tur == "kredi" and tur_idx is None
-            else None
-        )
+        bilgi_notu: str | None = None
 
         gorulen_dosya_satirlari: dict[tuple[str, int, str, str], int] = {}
         onizleme_satirlari: list[CsvOnizlemeSatirCikti] = []
@@ -559,8 +529,8 @@ class CsvServisi:
             except ValueError as err:
                 nedenler.append(str(err))
 
-            # Karar 3: Kredi kartında tür sütunu yoksa pozitif tutarlar gider,
-            # negatif/iade satırları desteklenmediği için hatalı işaretlenir.
+            # Hem nakit/banka hem kredi hesaplarında gelir ve gider desteklenir;
+            # tür sütunu yoksa negatif tutar gider, pozitif tutar gelir yorumlanır.
             if tur_idx is not None:
                 if not ham_tur:
                     nedenler.append("Tür sütunu bu satırda boş")
@@ -571,34 +541,12 @@ class CsvServisi:
                             nedenler.append(
                                 "İade satırları CSV aktarımında desteklenmiyor"
                             )
-                        elif hesap.tur == "kredi" and ham_tur_kod != "gider":
-                            nedenler.append(
-                                "Kredi kartı hesabına yalnızca gider işlemi aktarılabilir; gelir veya iade desteklenmiyor"
-                            )
                         else:
                             cozulen_tur = ham_tur_kod
                     except ValueError as err:
                         nedenler.append(str(err))
             elif tutar_isaret is not None:
-                if hesap.tur == "kredi":
-                    if tutar_isaret < 0:
-                        nedenler.append(
-                            "Kredi kartı CSV aktarımında negatif tutarlı iade satırları desteklenmiyor"
-                        )
-                    else:
-                        cozulen_tur = "gider"
-                else:
-                    cozulen_tur = "gider" if tutar_isaret < 0 else "gelir"
-
-            if (
-                hesap.tur == "kredi"
-                and cozulen_tarih is not None
-                and en_yuksek_ekstre_donemi is not None
-                and cozulen_tarih[:7] <= en_yuksek_ekstre_donemi
-            ):
-                nedenler.append(
-                    f"Kredi kartında {cozulen_tarih[:7]} veya daha yeni bir ekstre dönemi bulunduğu için harcama aktarılamaz"
-                )
+                cozulen_tur = "gider" if tutar_isaret < 0 else "gelir"
 
             if cozulen_tur is not None:
                 if ham_kategori:
@@ -608,23 +556,15 @@ class CsvServisi:
                         ascii_anahtar
                     )
                     if cozulen_kategori is None:
-                        arsiv_kat = arsiv_anahtarlari.get(
-                            tam_anahtar
-                        ) or arsiv_anahtarlari.get(ascii_anahtar)
-                        if arsiv_kat is not None:
+                        cozulen_kategori = (
+                            varsayilan_gider
+                            if cozulen_tur == "gider"
+                            else varsayilan_gelir
+                        )
+                        if cozulen_kategori is None:
                             nedenler.append(
-                                f"'{ham_kategori}' kategorisi arşivlenmiş; aktif bir kategori seçin"
+                                f"'{ham_kategori}' için {cozulen_tur} kategorisi eşleştirilemedi"
                             )
-                        else:
-                            cozulen_kategori = (
-                                varsayilan_gider
-                                if cozulen_tur == "gider"
-                                else varsayilan_gelir
-                            )
-                            if cozulen_kategori is None:
-                                nedenler.append(
-                                    f"'{ham_kategori}' için aktif {cozulen_tur} kategorisi eşleştirilemedi"
-                                )
                 else:
                     cozulen_kategori = (
                         varsayilan_gider
@@ -633,7 +573,7 @@ class CsvServisi:
                     )
                     if cozulen_kategori is None:
                         nedenler.append(
-                            f"Satır için varsayılan aktif {cozulen_tur} kategorisi seçilmedi"
+                            f"Satır için varsayılan {cozulen_tur} kategorisi seçilmedi"
                         )
 
             if nedenler:
@@ -702,10 +642,9 @@ class CsvServisi:
     def ice_aktar(self, veri: CsvIceAktarGirdi) -> CsvIceAktarCikti:
         """Seçilen geçerli satırları tek veritabanı transaction'ında atomik kaydeder.
 
-        Karar 1 & 6 gereği şüpheli tekrar, arşivli/yetkisiz kaynak veya kredi
-        ekstresi ihlalinde tüm transaction geri alınır; hiçbir satır eklenmez.
+        Şüpheli tekrar veya geçersiz/yetkisiz kaynak hatasında tüm transaction
+        geri alınır; hiçbir satır eklenmez.
         """
-        suresi_dolan_arsivleri_temizle(self.db, self.kullanici_id)
         hesap = HesapServisi(self.db, self.kullanici_id).aktif_hesap_dogrula(
             veri.hesap_id
         )
@@ -727,25 +666,8 @@ class CsvServisi:
             for t_tarih, t_tutar, t_tur, t_aciklama in mevcut_db_kayitlari
         }
 
-        en_yuksek_ekstre_donemi: str | None = None
-        if hesap.tur == "kredi":
-            en_yuksek_ekstre_donemi = self.db.scalar(
-                select(KrediEkstresiDB.donem)
-                .where(
-                    KrediEkstresiDB.kullanici_id == self.kullanici_id,
-                    KrediEkstresiDB.kredi_hesap_id == hesap.id,
-                )
-                .order_by(KrediEkstresiDB.donem.desc())
-                .limit(1)
-            )
-
         islem_servisi = IslemServisi(self.db, self.kullanici_id)
         kategori_servisi = KategoriServisi(self.db, self.kullanici_id)
-        anlik_bakiye = (
-            islem_servisi._hesap_guncel_bakiye(hesap)
-            if hesap.tur in ("nakit", "banka")
-            else 0
-        )
 
         gorulen_satir_nolari: set[int] = set()
         gorulen_paket_anahtarlari: set[tuple[str, int, str, str]] = set()
@@ -767,23 +689,6 @@ class CsvServisi:
                         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail=f"Satır {satir.satir_no}: kategori türü işlem türüyle eşleşmiyor",
                     )
-                if hesap.tur == "kredi":
-                    if satir.tur != "gider":
-                        raise HTTPException(
-                            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            detail=f"Satır {satir.satir_no}: kredi kartı hesabına yalnızca gider aktarılabilir",
-                        )
-                    if (
-                        en_yuksek_ekstre_donemi is not None
-                        and satir.tarih[:7] <= en_yuksek_ekstre_donemi
-                    ):
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail=(
-                                f"Satır {satir.satir_no}: ekstresi oluşturulmuş döneme "
-                                "kredi kartı harcaması aktarılamaz; tüm aktarım geri alındı"
-                            ),
-                        )
 
                 anahtar = _tekrar_anahtari(
                     satir.tarih, satir.tutar_kurus, satir.tur, satir.aciklama
@@ -798,15 +703,6 @@ class CsvServisi:
                     )
                 gorulen_paket_anahtarlari.add(anahtar)
 
-                eksi_uyari = False
-                if hesap.tur in ("nakit", "banka"):
-                    if satir.tur == "gider":
-                        anlik_bakiye -= satir.tutar_kurus
-                        if anlik_bakiye < 0:
-                            eksi_uyari = True
-                    else:
-                        anlik_bakiye += satir.tutar_kurus
-
                 yeni_islem = IslemDB(
                     kullanici_id=self.kullanici_id,
                     hesap_id=hesap.id,
@@ -818,7 +714,6 @@ class CsvServisi:
                     tutar_kurus=satir.tutar_kurus,
                     tarih=satir.tarih,
                     aciklama=satir.aciklama,
-                    eksi_bakiye_uyari=eksi_uyari,
                     olusturma_zamani=simdi,
                 )
                 self.db.add(yeni_islem)

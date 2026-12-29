@@ -1,6 +1,7 @@
-"""FastAPI uygulama giriş noktası ve yaşam döngüsü (şema geçişi + arşiv temizleyici)."""
+"""FastAPI uygulama giriş noktası ve yaşam döngüsü (günlükleme + güvenli şema geçişi)."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
@@ -15,7 +16,6 @@ from app.ara_katmanlar import (
     gunluklemeyi_yapilandir,
     guvenlik_basliklari_olustur,
 )
-from app.arka_plan import arsiv_temizlik_dongusu, arsiv_temizlik_turu_calistir
 from app.ayarlar import get_ayarlar
 from app.modeller import SaglikCikti
 from app.rotalar import (
@@ -25,42 +25,50 @@ from app.rotalar import (
     hesaplar,
     islemler,
     kategoriler,
-    kredi_ekstreleri,
     profil,
     raporlar,
     tekrarlayan_islemler,
     yonetim,
 )
 from app.sema_gecisi import sqlite_semasini_guncelle
+from app.tekrarlayan_gorev import (
+    tekrarlayan_kontrol_dongusu,
+    tum_otomatik_tekrarlayanlari_isle,
+)
 from app.veritabani import Base, SessionLocal, engine
+
+logger = logging.getLogger("butce.tekrarlayan")
 
 
 @asynccontextmanager
 async def yasam_dongusu(uygulama: FastAPI):
-    """Başlangıçta günlüklemeyi, güvenli şema geçişini, ilk temizliği ve periyodik görevi yönetir."""
+    """Başlangıçta günlüklemeyi, şema geçişini ve otomatik E5 görevini çalıştırır."""
     gunluklemeyi_yapilandir()
     Base.metadata.create_all(engine)
     sqlite_semasini_guncelle(engine)
 
     session_fabrikasi = getattr(uygulama.state, "session_fabrikasi", None) or SessionLocal
-    aralik_saniye = (
-        getattr(uygulama.state, "arsiv_temizlik_aralik_saniye", None)
-        or get_ayarlar().arsiv_temizlik_aralik_saniye
-    )
+    aralik = getattr(uygulama.state, "tekrarlayan_kontrol_aralik_saniye", None)
+    if aralik is None:
+        aralik = get_ayarlar().tekrarlayan_kontrol_aralik_saniye
 
-    # Uygulama kapalıyken süresi dolmuş kişisel arşivler başlangıçta bir kez temizlenir.
-    await asyncio.to_thread(arsiv_temizlik_turu_calistir, session_fabrikasi)
+    try:
+        tum_otomatik_tekrarlayanlari_isle(session_fabrikasi)
+    except Exception as exc:
+        logger.warning(
+            "Başlangıç otomatik tekrarlayan kontrolü tamamlanamadı: hata_turu=%s",
+            type(exc).__name__,
+        )
 
-    temizlik_gorevi = asyncio.create_task(
-        arsiv_temizlik_dongusu(session_fabrikasi, aralik_saniye)
+    gorev = asyncio.create_task(
+        tekrarlayan_kontrol_dongusu(session_fabrikasi, float(aralik))
     )
-    uygulama.state.arsiv_temizlik_gorevi = temizlik_gorevi
     try:
         yield
     finally:
-        temizlik_gorevi.cancel()
+        gorev.cancel()
         with suppress(asyncio.CancelledError):
-            await temizlik_gorevi
+            await gorev
 
 
 gunluklemeyi_yapilandir()
@@ -111,7 +119,6 @@ def kok_rota() -> SaglikCikti:
 app.include_router(auth.router)
 app.include_router(profil.router)
 app.include_router(hesaplar.router)
-app.include_router(kredi_ekstreleri.router)
 app.include_router(kategoriler.router)
 app.include_router(butceler.router)
 app.include_router(islemler.router)

@@ -5,22 +5,13 @@ import type {
   HesapIslemGecmisi,
   HesapOlusturGirdi,
   HesapOzeti,
-  TopluArsivleGirdi,
-  TopluArsivleYaniti,
 } from '../tipler.ts';
-
-export type HesapDurumu = 'aktif' | 'arsiv' | 'tumu';
 
 export async function hesaplariGetir(
   token: string,
-  durum: HesapDurumu = 'aktif',
   signal?: AbortSignal,
 ): Promise<Hesap[]> {
-  const parametreler = new URLSearchParams({ durum });
-  return apiGet<Hesap[]>(`/hesaplar?${parametreler.toString()}`, {
-    token,
-    signal,
-  });
+  return apiGet<Hesap[]>('/hesaplar', { token, signal });
 }
 
 export async function hesapOzetiniGetir(
@@ -47,33 +38,8 @@ export async function hesapGuncelle(
   });
 }
 
-export async function hesapArsivle(
-  hesapId: number,
-  token: string,
-): Promise<Hesap> {
-  return apiDelete<Hesap>(`/hesaplar/${hesapId}`, { token });
-}
-
-export async function hesaplariTopluArsivle(
-  veri: TopluArsivleGirdi,
-  token: string,
-): Promise<TopluArsivleYaniti> {
-  return apiPost<TopluArsivleGirdi, TopluArsivleYaniti>(
-    '/hesaplar/toplu-arsivle',
-    veri,
-    { token },
-  );
-}
-
-export async function hesapGeriYukle(
-  hesapId: number,
-  token: string,
-): Promise<Hesap> {
-  return apiPost<Record<string, never>, Hesap>(
-    `/hesaplar/${hesapId}/geri-yukle`,
-    {},
-    { token },
-  );
+export async function hesapSil(hesapId: number, token: string): Promise<void> {
+  await apiDelete(`/hesaplar/${hesapId}`, { token });
 }
 
 export async function hesapGecmisIslemleriGetir(

@@ -100,12 +100,12 @@ def test_ilk_hesap_zorunlu_kurulum_ve_yonetici_403(
         json={
             "ad": "Bonus Kart",
             "tur": "kredi",
-            "acilisKurus": 0,
-            "krediLimitiKurus": 1_500_000,
+            "acilisKurus": 50_000,
         },
     )
     assert olustur.status_code == 201
-    assert olustur.json()["krediLimitiKurus"] == 1_500_000
+    assert olustur.json()["acilisKurus"] == 50_000
+    assert olustur.json()["tur"] == "kredi"
 
     sonraki = client.get(
         "/profil", headers={"Authorization": f"Bearer {ikinci_kullanici_token}"}

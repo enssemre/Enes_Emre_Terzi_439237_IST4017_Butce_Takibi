@@ -333,15 +333,10 @@ export function BaslangicSayfasi() {
                     </dd>
                   </div>
                 </dl>
-                <p className="bilgi alt-not">
-                  Kredi kartı ödemeleri gider toplamına ikinci kez eklenmez;
-                  dönem faizleri ayrı <strong>&quot;Kredi Faizi&quot;</strong>{' '}
-                  kalemi olarak sayılır.
-                </p>
               </section>
 
               <section className="kart">
-                <h2>Güncel Varlık ve Borç Durumu</h2>
+                <h2>Güncel Hesap Bakiyeleri</h2>
                 <dl className="durum-listesi">
                   <div>
                     <dt>Nakit / Banka Toplamı</dt>
@@ -356,19 +351,19 @@ export function BaslangicSayfasi() {
                     </dd>
                   </div>
                   <div>
-                    <dt>Kredi Kartı Borcu</dt>
+                    <dt>Kredi Hesapları Toplamı</dt>
                     <dd
                       className={
-                        veri.hesapOzeti.krediBorcuKurus > 0
+                        veri.hesapOzeti.krediToplamKurus < 0
                           ? 'metin-tehlike'
                           : ''
                       }
                     >
-                      {tlBicimle(veri.hesapOzeti.krediBorcuKurus)}
+                      {tlBicimle(veri.hesapOzeti.krediToplamKurus)}
                     </dd>
                   </div>
                   <div>
-                    <dt>Borç Düşülmüş Net Bakiye</dt>
+                    <dt>Net Bakiye</dt>
                     <dd
                       className={
                         veri.hesapOzeti.netBakiyeKurus < 0
@@ -380,16 +375,6 @@ export function BaslangicSayfasi() {
                     </dd>
                   </div>
                 </dl>
-                {veri.hesapOzeti.eksiBakiyeBorcKurus > 0 && (
-                  <p className="bilgi alt-not metin-tehlike">
-                    Nakit/banka eksi bakiye borcu:{' '}
-                    <strong>
-                      {tlBicimle(veri.hesapOzeti.eksiBakiyeBorcKurus)}
-                    </strong>{' '}
-                    (Nakit/Banka toplamına ve net bakiyeye yalnızca bir kez
-                    yansıtılmıştır).
-                  </p>
-                )}
               </section>
             </div>
 
@@ -435,9 +420,6 @@ export function BaslangicSayfasi() {
                       <div className="butce-kompakt-baslik">
                         <div>
                           <strong>{b.kategoriAdi}</strong>
-                          {b.kategoriArsivliMi && (
-                            <span className="rozet rozet-uyari">Arşivli</span>
-                          )}
                         </div>
                         <span className="bilgi">
                           Kalan: {tlBicimle(b.kalanKurus)}
@@ -456,7 +438,7 @@ export function BaslangicSayfasi() {
             <div className="iki-sutun-izgara hesap-islem-izgara">
               <section className="kart">
                 <div className="sekme-satiri">
-                  <h2>Aktif Hesaplar ({veri.hesaplar.length})</h2>
+                  <h2>Hesaplar ({veri.hesaplar.length})</h2>
                   <Link
                     to="/hesaplar"
                     className="dugme-ikincil baglanti-ikincil"
@@ -466,7 +448,7 @@ export function BaslangicSayfasi() {
                 </div>
                 {veri.hesaplar.length === 0 ? (
                   <p className="bilgi">
-                    Aktif finans hesabınız yok.{' '}
+                    Tanımlı finans hesabınız yok.{' '}
                     <Link to="/hesaplar">Hesaplar</Link> sayfasından hesap
                     ekleyin.
                   </p>
@@ -478,44 +460,18 @@ export function BaslangicSayfasi() {
                           <strong>{hesap.ad}</strong>{' '}
                           <span className="rozet">
                             {hesap.tur === 'kredi'
-                              ? 'Kredi Kartı'
+                              ? 'Kredi'
                               : hesap.tur === 'banka'
                                 ? 'Banka'
                                 : 'Nakit'}
                           </span>
-                          {hesap.eksiBakiyeMi && (
-                            <span className="rozet rozet-tehlike">
-                              Eksi Bakiye
-                            </span>
-                          )}
-                          {hesap.tur === 'kredi' &&
-                            hesap.krediLimitiKurus !== null && (
-                              <div className="bilgi">
-                                Limit: {tlBicimle(hesap.krediLimitiKurus)} ·
-                                Kullanım: %{hesap.krediKullanimYuzdesi ?? 0}{' '}
-                                ·{' '}
-                                <Link
-                                  to={`/kredi-kartlari?hesapId=${hesap.id}`}
-                                >
-                                  Ekstre / Ödeme
-                                </Link>
-                              </div>
-                            )}
                         </div>
                         <strong
                           className={
-                            hesap.tur === 'kredi'
-                              ? hesap.borcKurus > 0
-                                ? 'metin-tehlike'
-                                : ''
-                              : hesap.eksiBakiyeMi
-                                ? 'metin-tehlike'
-                                : ''
+                            hesap.guncelBakiyeKurus < 0 ? 'metin-tehlike' : ''
                           }
                         >
-                          {hesap.tur === 'kredi'
-                            ? `Borç: ${tlBicimle(hesap.borcKurus)}`
-                            : tlBicimle(hesap.guncelBakiyeKurus)}
+                          {tlBicimle(hesap.guncelBakiyeKurus)}
                         </strong>
                       </li>
                     ))}
@@ -552,24 +508,13 @@ export function BaslangicSayfasi() {
                               <strong>{islem.tarih}</strong> ·{' '}
                               <span
                                 className={
-                                  islem.kategoriSilindiMi ||
-                                  islem.tur === 'kredi_faizi'
+                                  islem.kategoriSilindiMi
                                     ? 'rozet rozet-uyari'
                                     : 'rozet'
                                 }
                               >
                                 {islem.kategoriAdi}
                               </span>
-                              {islem.eksiBakiyeUyari && (
-                                <span className="rozet rozet-tehlike">
-                                  Eksi Bakiye
-                                </span>
-                              )}
-                              {islem.asgariAltiUyari && (
-                                <span className="rozet rozet-uyari">
-                                  Asgari Altı
-                                </span>
-                              )}
                             </div>
                             <div className="bilgi">
                               {islem.hesapAdi} —{' '}

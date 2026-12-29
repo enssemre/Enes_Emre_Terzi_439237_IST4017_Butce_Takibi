@@ -8,6 +8,7 @@ venv/
 
 # Veritabanı ve gizli ortam dosyaları
 *.db
+*.db.yedek_*
 *.sqlite
 *.sqlite3
 .env
